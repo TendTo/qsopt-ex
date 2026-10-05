@@ -54,6 +54,7 @@
 /*            int *rmatcnt, int *rmatbeg, int *rmatind, double *rmatval,    */
 /*            double *rhs, char *sense, double *range, const char **names,  */
 /*            int *factorok)                                                */
+/*    int EGLPNUM_TYPENAME_ILLlib_reserverows (EGLPNUM_TYPENAME_lpinfo *lp, int num, int nnonzeros)                             */
 /*    int EGLPNUM_TYPENAME_ILLlib_delrows (EGLPNUM_TYPENAME_lpinfo *lp, EGLPNUM_TYPENAME_ILLlp_basis *B,                       */
 /*            int num, int *dellist, int *basis_ok)                         */
 /*    int EGLPNUM_TYPENAME_ILLlib_newcol (EGLPNUM_TYPENAME_lpinfo *lp, EGLPNUM_TYPENAME_ILLlp_basis *B,                        */
@@ -947,6 +948,145 @@ CLEANUP:
 	EG_RETURN (rval);
 }
 
+int EGLPNUM_TYPENAME_ILLlib_reserverows (
+	EGLPNUM_TYPENAME_lpinfo * lp,
+	int num,
+	const int *rmatind,
+	int nnonzeros)
+{
+	int rval = 0;
+	EGLPNUM_TYPENAME_ILLlpdata *qslp;
+	EGLPNUM_TYPENAME_ILLmatrix *A;
+	int target_rows, target_cols, target_matcolsize;
+	int max_col_cnt = 0, max_add, max_len;
+	int needed_matfree;
+	int extra, i;
+
+	if (!lp)
+	{
+		QSlog ("EGLPNUM_TYPENAME_ILLlib_reserverows called without an lp");
+		rval = 1;
+		ILL_CLEANUP;
+	}
+
+	if (num <= 0)
+	{
+		ILL_CLEANUP;
+	}
+
+	if (nnonzeros < 0)
+	{
+		nnonzeros = 0;
+	}
+
+	qslp = lp->O;
+	A = &qslp->A;
+
+	if (qslp->rA)
+	{
+		EGLPNUM_TYPENAME_ILLlp_rows_clear (qslp->rA);
+		ILL_IFFREE (qslp->rA, EGLPNUM_TYPENAME_ILLlp_rows);
+	}
+
+	if (qslp->sinfo)
+	{
+		EGLPNUM_TYPENAME_ILLlp_sinfo_free (qslp->sinfo);
+		ILL_IFFREE (qslp->sinfo, EGLPNUM_TYPENAME_ILLlp_sinfo);
+	}
+
+	/* Reserve memory for rows in qslp */
+	target_rows = qslp->nrows + num;
+	if (qslp->rowsize < target_rows)
+	{
+		EGLPNUM_TYPENAME_EGlpNumReallocArray (&(qslp->rhs), target_rows);
+		qslp->sense = EGrealloc (qslp->sense, sizeof (char) * target_rows);
+		qslp->rowmap = EGrealloc (qslp->rowmap, sizeof (int) * target_rows);
+		if (qslp->rangeval)
+		{
+			EGLPNUM_TYPENAME_EGlpNumReallocArray (&(qslp->rangeval), target_rows);
+		}
+		qslp->rownames = EGrealloc (qslp->rownames, sizeof (char *) * target_rows);
+		for (i = qslp->rowsize; i < target_rows; i++)
+		{
+			qslp->rownames[i] = 0;
+		}
+		qslp->rowsize = target_rows;
+	}
+
+	/* Reserve memory for logical columns in qslp */
+	target_cols = qslp->ncols + num;
+	if (qslp->colsize < target_cols)
+	{
+		EGLPNUM_TYPENAME_EGlpNumReallocArray (&(qslp->lower), target_cols);
+		EGLPNUM_TYPENAME_EGlpNumReallocArray (&(qslp->upper), target_cols);
+		EGLPNUM_TYPENAME_EGlpNumReallocArray (&(qslp->obj), target_cols);
+		qslp->colsize = target_cols;
+	}
+
+
+	/* Reserve memory for non-zero matrix elements in A */
+	needed_matfree = nnonzeros + num * 2 + 1;
+	if (A->matfree < needed_matfree)
+	{
+		extra = needed_matfree - A->matfree;
+
+		A->matcnt = EGrealloc (A->matcnt, sizeof (int) * (A->matcols + num));
+		int * newmatbeg = EGmalloc (sizeof (int) * (A->matcols + num));
+		int * newmatcnt = EGmalloc (sizeof (int) * (A->matcols + num));
+		int * newmatind = EGmalloc (sizeof (int) * (A->matsize + extra));
+		EGLPNUM_TYPE *newval = EGLPNUM_TYPENAME_EGlpNumAllocArray (A->matsize + extra);
+
+		memset(newmatcnt, 0, sizeof (int) * (A->matcols + num));
+		for (int i = 0; i < nnonzeros; i++)
+		{
+			assert(rmatind[i] < A->matcols);
+			newmatcnt[rmatind[i]]++;
+		}
+		for (int j = 0; j < A->matsize + extra; j++)
+		{
+			newmatind[j] = -1;
+		}
+
+
+		for (int j = 0, newbeg = 0; j < A->matcols; newbeg += newmatcnt[j++])
+		{
+			newmatbeg[j] = newbeg;
+			for (int k = 0; k < A->matcnt[j]; k++)
+			{
+				int oldpos = A->matbeg[j] + k;
+				int newpos = newmatbeg[j] + k;
+				newmatind[newpos] = A->matind[oldpos];
+				printf("j: %d, oldpos: %d, newpos: %d, oldind: %d, newind: %d, matcnt: %d\n", j, oldpos, newpos, A->matind[oldpos], newmatind[newpos], A->matcnt[j]);
+				assert(newmatind[newpos] < A->matrows && newmatind[newpos] >= 0);
+				EGLPNUM_TYPENAME_EGlpNumCopy (newval[newpos], A->matval[oldpos]);
+			}
+			newmatcnt[j] += A->matcnt[j];
+		}
+
+		A->matsize += extra;
+		A->matfree = A->matsize - (newmatbeg[A->matcols - 1] + newmatcnt[A->matcols - 1]);
+
+		// We do not want to update the newmatcnt here, we only want to reserve space for the new rows, so we keep the old matcnt values.
+		ILL_IFFREE (A->matbeg, int);
+		ILL_IFFREE (A->matind, int);
+		ILL_IFFREE (newmatcnt, int);
+		EGLPNUM_TYPENAME_EGlpNumFreeArray (A->matval);
+
+		/* Reserve memory for logical columns in matrix A */
+		A->matbeg = newmatbeg;
+		A->matind = newmatind;
+		A->matval = newval;
+
+		A->matcolsize = A->matcols + num;
+	}
+
+
+
+CLEANUP:
+
+	EG_RETURN (rval);
+}
+
 int EGLPNUM_TYPENAME_ILLlib_addrows (
 	EGLPNUM_TYPENAME_lpinfo * lp,
 	EGLPNUM_TYPENAME_ILLlp_basis * B,
@@ -972,8 +1112,28 @@ int EGLPNUM_TYPENAME_ILLlib_addrows (
 	EGLPNUM_TYPE *bval = 0;
 	EGLPNUM_TYPE rng;
 	int badfactor = 0;
+	int nnonzeros = rmatbeg[num - 1] + rmatcnt[num - 1];
 
 	EGLPNUM_TYPENAME_EGlpNumInitVar (rng);
+
+	rval = EGLPNUM_TYPENAME_ILLlib_reserverows (lp, num, rmatind, nnonzeros);
+	CHECKRVALG (rval, CLEANUP);
+
+	if (lp && lp->O && !(lp->O->rangeval) && sense)
+	{
+		for (i = 0; i < num; i++)
+		{
+			if (sense[i] == 'R')
+			{
+				lp->O->rangeval = EGLPNUM_TYPENAME_EGlpNumAllocArray (lp->O->rowsize);
+				for (j = 0; j < lp->O->nrows; j++)
+				{
+					EGLPNUM_TYPENAME_EGlpNumZero (lp->O->rangeval[j]);
+				}
+				break;
+			}
+		}
+	}
 
 	if (B == 0 || B->rownorms == 0)
 	{

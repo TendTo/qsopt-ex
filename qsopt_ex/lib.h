@@ -63,6 +63,7 @@ int EGLPNUM_TYPENAME_ILLlib_optimize ( EGLPNUM_TYPENAME_lpinfo * lp, EGLPNUM_TYP
 		EGLPNUM_TYPENAME_ILLlib_addrows ( EGLPNUM_TYPENAME_lpinfo * lp, EGLPNUM_TYPENAME_ILLlp_basis * B, int num, int *rmatcnt, 
 			int *rmatbeg, int *rmatind,const EGLPNUM_TYPE * rmatval,const EGLPNUM_TYPE * rhs, 
 			char *sense, const EGLPNUM_TYPE * range, const char **names, int *nofactor),
+		EGLPNUM_TYPENAME_ILLlib_reserverows ( EGLPNUM_TYPENAME_lpinfo * lp, int num, const int *rmatcnt, int nnonzeros ),
 		EGLPNUM_TYPENAME_ILLlib_delrows ( EGLPNUM_TYPENAME_lpinfo * lp, EGLPNUM_TYPENAME_ILLlp_basis * B, EGLPNUM_TYPENAME_ILLlp_cache * C, int num, 
 			int *dellist, int *basis_ok, int *cache_ok), 
 		EGLPNUM_TYPENAME_ILLlib_newcol ( EGLPNUM_TYPENAME_lpinfo * lp, EGLPNUM_TYPENAME_ILLlp_basis * B,const EGLPNUM_TYPE obj, 
