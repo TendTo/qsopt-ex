@@ -959,7 +959,6 @@ int EGLPNUM_TYPENAME_ILLlib_reserverows (
 	EGLPNUM_TYPENAME_ILLmatrix *A;
 	int target_rows, target_cols, target_matcolsize;
 	int max_col_cnt = 0, max_add, max_len;
-	int needed_matfree;
 	int extra, i;
 
 	if (!lp)
@@ -1024,61 +1023,62 @@ int EGLPNUM_TYPENAME_ILLlib_reserverows (
 	}
 
 
-	/* Reserve memory for non-zero matrix elements in A */
-	needed_matfree = nnonzeros + num * 2 + 1;
-	if (A->matfree < needed_matfree)
+	/* Compute how much extra space we need in the matrix A */
+	extra = (nnonzeros + num + 1) - A->matfree;
+	// If we have enough free space, we don't need to allocate new space, 
+	// but we still want to move the data around so that inserting the new rows is efficient.
+	if (extra <= 0)
 	{
-		extra = needed_matfree - A->matfree;
-
-		A->matcnt = EGrealloc (A->matcnt, sizeof (int) * (A->matcols + num));
-		int * newmatbeg = EGmalloc (sizeof (int) * (A->matcols + num));
-		int * newmatcnt = EGmalloc (sizeof (int) * (A->matcols + num));
-		int * newmatind = EGmalloc (sizeof (int) * (A->matsize + extra));
-		EGLPNUM_TYPE *newval = EGLPNUM_TYPENAME_EGlpNumAllocArray (A->matsize + extra);
-
-		memset(newmatcnt, 0, sizeof (int) * (A->matcols + num));
-		for (int i = 0; i < nnonzeros; i++)
-		{
-			assert(rmatind[i] < A->matcols);
-			newmatcnt[rmatind[i]]++;
-		}
-		for (int j = 0; j < A->matsize + extra; j++)
-		{
-			newmatind[j] = -1;
-		}
-
-
-		for (int j = 0, newbeg = 0; j < A->matcols; newbeg += newmatcnt[j++])
-		{
-			newmatbeg[j] = newbeg;
-			for (int k = 0; k < A->matcnt[j]; k++)
-			{
-				int oldpos = A->matbeg[j] + k;
-				int newpos = newmatbeg[j] + k;
-				newmatind[newpos] = A->matind[oldpos];
-				printf("j: %d, oldpos: %d, newpos: %d, oldind: %d, newind: %d, matcnt: %d\n", j, oldpos, newpos, A->matind[oldpos], newmatind[newpos], A->matcnt[j]);
-				assert(newmatind[newpos] < A->matrows && newmatind[newpos] >= 0);
-				EGLPNUM_TYPENAME_EGlpNumCopy (newval[newpos], A->matval[oldpos]);
-			}
-			newmatcnt[j] += A->matcnt[j];
-		}
-
-		A->matsize += extra;
-		A->matfree = A->matsize - (newmatbeg[A->matcols - 1] + newmatcnt[A->matcols - 1]);
-
-		// We do not want to update the newmatcnt here, we only want to reserve space for the new rows, so we keep the old matcnt values.
-		ILL_IFFREE (A->matbeg, int);
-		ILL_IFFREE (A->matind, int);
-		ILL_IFFREE (newmatcnt, int);
-		EGLPNUM_TYPENAME_EGlpNumFreeArray (A->matval);
-
-		/* Reserve memory for logical columns in matrix A */
-		A->matbeg = newmatbeg;
-		A->matind = newmatind;
-		A->matval = newval;
-
-		A->matcolsize = A->matcols + num;
+		extra = 0;
 	}
+
+	A->matcnt = EGrealloc (A->matcnt, sizeof (int) * (A->matcols + num));
+	int * newmatbeg = EGmalloc (sizeof (int) * (A->matcols + num));
+	int * newmatcnt = EGmalloc (sizeof (int) * (A->matcols + num));
+	int * newmatind = EGmalloc (sizeof (int) * (A->matsize + extra));
+	EGLPNUM_TYPE *newval = EGLPNUM_TYPENAME_EGlpNumAllocArray (A->matsize + extra);
+
+	memset(newmatcnt, 0, sizeof (int) * (A->matcols + num));
+	for (int i = 0; i < nnonzeros; i++)
+	{
+		assert(rmatind[i] < A->matcols);
+		newmatcnt[rmatind[i]]++;
+	}
+	for (int j = 0; j < A->matsize + extra; j++)
+	{
+		newmatind[j] = -1;
+	}
+
+
+	for (int j = 0, newbeg = 0; j < A->matcols; newbeg += newmatcnt[j++])
+	{
+		newmatbeg[j] = newbeg;
+		for (int k = 0; k < A->matcnt[j]; k++)
+		{
+			int oldpos = A->matbeg[j] + k;
+			int newpos = newmatbeg[j] + k;
+			newmatind[newpos] = A->matind[oldpos];
+			assert(newmatind[newpos] < A->matrows && newmatind[newpos] >= 0);
+			EGLPNUM_TYPENAME_EGlpNumCopy (newval[newpos], A->matval[oldpos]);
+		}
+		newmatcnt[j] += A->matcnt[j];
+	}
+
+	A->matsize += extra;
+	A->matfree = A->matsize - (newmatbeg[A->matcols - 1] + newmatcnt[A->matcols - 1]);
+
+	// We do not want to update the newmatcnt here, we only want to reserve space for the new rows, so we keep the old matcnt values.
+	ILL_IFFREE (A->matbeg, int);
+	ILL_IFFREE (A->matind, int);
+	ILL_IFFREE (newmatcnt, int);
+	EGLPNUM_TYPENAME_EGlpNumFreeArray (A->matval);
+
+	/* Reserve memory for logical columns in matrix A */
+	A->matbeg = newmatbeg;
+	A->matind = newmatind;
+	A->matval = newval;
+
+	A->matcolsize = A->matcols + num;
 
 
 
@@ -1311,6 +1311,22 @@ CLEANUP:
 	EG_RETURN (rval);
 }
 
+static void EGLPNUM_TYPENAME_ILLlib_printMatrix(
+	EGLPNUM_TYPENAME_ILLmatrix *A
+) {
+	for (int j = 0; j < A->matcols; j++) {
+		for (int k = A->matbeg[j]; k < A->matbeg[j] + A->matcnt[j]; k++) {
+			char* str = EGLPNUM_TYPENAME_EGlpNumGetStr(A->matval[k]);
+			const int i = A->matind[k];
+			// Found the value for this row and column
+			// Print the value and break
+			printf("matval[%d][%d] = %s   ", i, j, str);
+			EGfree(str);
+		}
+		printf("\n");
+	}
+}
+
 int EGLPNUM_TYPENAME_ILLlib_addrow (
 	EGLPNUM_TYPENAME_lpinfo * lp,
 	EGLPNUM_TYPENAME_ILLlp_basis * B,
@@ -1458,6 +1474,8 @@ int EGLPNUM_TYPENAME_ILLlib_addrow (
 	rval = matrix_addrow (A, cnt, tempind, val);
 	CHECKRVALG (rval, CLEANUP);
 
+	// EGLPNUM_TYPENAME_ILLlib_printMatrix(A);
+
 	tind[0] = nrows;
 	EGLPNUM_TYPENAME_EGlpNumOne (*tval);
 	if (sense == 'G' || sense == 'R')
@@ -1465,6 +1483,10 @@ int EGLPNUM_TYPENAME_ILLlib_addrow (
 
 	rval = matrix_addcol (A, 1, tind, tval);
 	CHECKRVALG (rval, CLEANUP);
+
+	// EGLPNUM_TYPENAME_ILLlib_printMatrix(A);
+	// printf("=========================\n");
+
 
 	if (B != 0)
 	{
