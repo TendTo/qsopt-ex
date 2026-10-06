@@ -33,7 +33,7 @@
 
 // Source size is known, because it was allocated using __EGlpNumAllocArray.
 // Target size is not known - this must be part of the function contract.
-void copy_array (mpq_t * const target,
+static void copy_array (mpq_t * const target,
                  const mpq_t * const source)
 {
   unsigned sz = __EGlpNumArraySize (source);

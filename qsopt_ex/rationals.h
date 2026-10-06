@@ -179,6 +179,8 @@ extern void rat_set_int64(rat_t r, int64_t num, uint64_t den);
 extern void rat_set32(rat_t r, int32_t num);
 extern void rat_set64(rat_t r, int64_t num);
 extern void rat_set_double(rat_t r, double d);
+static inline void rat_set_ui(rat_t r, uint64_t num, uint64_t den) { rat_set_int64(r, (int64_t) num, den); }
+static inline void rat_set_si(rat_t r, int64_t num, uint64_t den) { rat_set_int64(r, num, den); }
 
 extern void rat_set_mpq(rat_t r, const mpq_t q);
 extern void rat_set_mpq_prenormalize(rat_t r, const mpq_t q);
@@ -410,6 +412,8 @@ extern int rat_cmp(const rat_t r1, const rat_t r2);
  */
 extern int rat_cmp_int32(const rat_t r1, int32_t num, uint32_t den);
 extern int rat_cmp_int64(const rat_t r1, int64_t num, uint64_t den);
+static inline int rat_cmp_ui(const rat_t r1, uint64_t num, uint64_t den) { return rat_cmp_int64(r1, (int64_t) num, den); }
+static inline int rat_cmp_si(const rat_t r1, int64_t num, uint64_t den) { return rat_cmp_int64(r1, num, den); }
 
 /*
  * Variants of rat_cmp:
@@ -429,6 +433,7 @@ static inline bool rat_ge(const rat_t r1, const rat_t r2) { return rat_cmp(r1, r
 static inline bool rat_gt(const rat_t r1, const rat_t r2) { return rat_cmp(r1, r2) > 0; }
 
 static inline bool rat_eq(const rat_t r1, const rat_t r2) { return rat_cmp(r1, r2) == 0; }
+static inline bool rat_equal(const rat_t r1, const rat_t r2) { return rat_eq(r1, r2); }
 
 static inline bool rat_neq(const rat_t r1, const rat_t r2) { return rat_cmp(r1, r2) != 0; }
 
@@ -566,6 +571,7 @@ extern void rat_to_mpq(const rat_t r, mpq_t q);
  * Convert to a floating point number
  */
 extern double rat_to_d(const rat_t r);
+static inline double rat_get_d(const rat_t r) { return rat_to_d(r); }
 
 /*
  * Set from floating point numbers

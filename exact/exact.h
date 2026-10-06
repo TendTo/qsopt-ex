@@ -182,6 +182,8 @@ int QSexact_print_sol (mpq_QSdata * p,
  * */
 int QSexact_infeasible_test (mpq_QSdata * p,
 														 mpq_t * d_sol);
+int QSexact_infeasible_test_rat (rat_QSdata * p,
+														 rat_t * d_sol);
 
 /* ========================================================================= */
 /** @brief create a copy of a mpq_t array into a double array.

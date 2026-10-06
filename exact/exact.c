@@ -1165,6 +1165,117 @@ CLEANUP:
 	return rval;
 }
 
+int QSexact_infeasible_test_rat (rat_QSdata * p,
+														 rat_t * d_sol)
+{
+	/* local variables */
+	register int i,
+	  j;
+	int *iarr1;
+	rat_ILLlpdata *qslp = p->lp->O;
+	rat_t *arr1,
+	 *arr2,
+	 *arr3,
+	 *arr4;
+	rat_t *dl = 0,
+	 *du = 0;
+	int const msg_lvl = __QS_SB_VERB <= DEBUG ? 0 : 100000 * (1 - p->simplex_display);
+	int rval = 1;									/* store whether or not the solution is optimal, we start 
+																 * assuming it is. */
+	rat_t num1,
+	  num2,
+	  num3,
+	  d_obj;
+	rat_init (num1);
+	rat_init (num2);
+	rat_init (num3);
+	rat_init (d_obj);
+	rat_set_ui (d_obj, 0UL, 1UL);
+
+	/* compute the dual objective value */
+	arr2 = qslp->rhs;
+	for (i = qslp->nrows; i--;)
+	{
+		rat_mul (num1, arr2[i], d_sol[i]);
+		rat_add (d_obj, d_obj, num1);
+	}
+
+	/* compute the upper and lower bound dual variables, note that dl is the dual
+	 * of the lower bounds, and du the dual of the upper bound, dl <= 0 and du >=
+	 * 0 and A^t y + Idl + Idu = c, and the dual objective value is 
+	 * max y*b + l*dl + u*du */
+	du = rat_EGlpNumAllocArray (qslp->ncols);
+	dl = rat_EGlpNumAllocArray (qslp->ncols);
+	arr3 = qslp->lower;
+	arr4 = qslp->upper;
+	for (i = qslp->ncols; i--;)
+	{
+		arr1 = qslp->A.matval + qslp->A.matbeg[i];
+		iarr1 = qslp->A.matind + qslp->A.matbeg[i];
+		rat_set_ui (num1, 0UL, 1UL);
+		rat_set_ui (du[i], 0UL, 1UL);
+		rat_set_ui (dl[i], 0UL, 1UL);
+		for (j = qslp->A.matcnt[i]; j--;)
+		{
+			rat_mul (num2, arr1[j], d_sol[iarr1[j]]);
+			rat_sub (num1, num1, num2);
+		}
+		if (rat_cmp_ui (num1, 0UL, 1UL) < 0)
+			rat_set (du[i], num1);
+		else
+			rat_set (dl[i], num1);
+		if (rat_equal (arr4[i], rat_ILL_MAXDOUBLE) &&
+				rat_cmp_ui (du[i], 0UL, 1UL) != 0)
+		{
+			rval = 0;
+			if(!msg_lvl)
+			{
+				MESSAGE(0, "upper bound of variable is INFTY, and it's dual is "
+								 "non-zero %lg", rat_to_d(du[i]));
+			}
+			goto CLEANUP;
+		}
+		if (rat_equal (arr3[i], rat_ILL_MINDOUBLE) &&
+				rat_cmp_ui (dl[i], 0UL, 1UL) != 0)
+		{
+			rval = 0;
+			if(!msg_lvl)
+			{
+				MESSAGE(0, "lower bound of variable is -INFTY, and it's dual is "
+								 "non-zero %lg", rat_to_d(dl[i]));
+			}
+			goto CLEANUP;
+		}
+		rat_mul (num3, dl[i], arr3[i]);
+		rat_add (d_obj, d_obj, num3);
+		rat_mul (num3, du[i], arr4[i]);
+		rat_add (d_obj, d_obj, num3);
+	}
+	/* now check the objective values */
+	if (rat_cmp_ui (d_obj, 0UL, 1UL) <= 0)
+	{
+		rval = 0;
+		if(!msg_lvl)
+		{
+			MESSAGE(0, "dual ray is feasible, but objective is non "
+							"positive %lg", rat_to_d(d_obj));
+		}
+		goto CLEANUP;
+	}
+	p->qstatus = QS_LP_INFEASIBLE;
+
+	/* ending */
+CLEANUP:
+	rat_EGlpNumFreeArray (dl);
+	rat_EGlpNumFreeArray (du);
+	rat_clear (num1);
+	rat_clear (num2);
+	rat_clear (num3);
+	rat_clear (d_obj);
+	return rval;
+}
+
+
 /* ========================================================================= */
 /** @brief Used as separator while printing output to the screen (controled by
  * enabling simplex_display in the mpq_QSdata */

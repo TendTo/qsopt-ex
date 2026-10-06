@@ -302,6 +302,10 @@ int QSdelta_solver (mpq_QSdata * p_mpq,
     QSlog("Trying double precision");
   }
   p_dbl = QScopy_prob_mpq_dbl (p_mpq, "dbl_problem");
+  if(DEBUG >= __QS_SB_VERB)
+  {
+    EGcallD(dbl_QSwrite_prob(p_dbl, "qsxprob.dbl.lp","LP"));
+  }
   if(__QS_SB_VERB <= DEBUG && !p_dbl->simplex_display) p_dbl->simplex_display = 1;
   if (ebasis && ebasis->nstruct)
     dbl_QSload_basis (p_dbl, ebasis);
