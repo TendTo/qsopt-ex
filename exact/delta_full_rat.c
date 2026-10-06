@@ -513,6 +513,7 @@ int QSdelta_full_solver_rat (rat_QSdata * p_rat,
     /* deal with the problem depending on status we got from our optimizer */
     if (QS_LP_OPTIMAL == *status || QS_LP_UNBOUNDED == *status || QS_LP_INFEASIBLE == *status)
     {
+      mpf_QSfree_basis (basis);
       basis = mpf_QSget_basis (p_mpf);
       int status_type = 0;
       EGcallD (QSdelta_full_basis_status (&status_type, 0, p_rat, status, basis, msg_lvl,
