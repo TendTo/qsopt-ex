@@ -177,7 +177,7 @@ int main (int ac, char **av)
         printf("not ok 5 - Could not get obj value, error code %d\n", rval);
     } else {
         if (rat_cmp_ui(value, 42, 1) != 0) {
-            printf("not ok 5 - Unexpected obj value: %.6f\n", rat_get_d(value));
+            printf("not ok 5 - Unexpected obj value: %.6f\n", rat_to_d(value));
         } else {
             printf("ok 5 - The correct objective value was obtained\n");
         }

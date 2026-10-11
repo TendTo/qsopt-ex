@@ -33,6 +33,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "eg_lpnum.mpq.h"
 #include "eg_mem.h"
 #include "logging-private.h"
 #include "mpq_aux.h"
@@ -46,36 +47,6 @@ static inline uint32_t gcd32(uint32_t a, uint32_t b) {
 
   uint32_t k = 1;
   uint32_t x = a | b;
-  while ((x & 1) == 0) {
-    k <<= 1;
-    x >>= 1;
-    a >>= 1;
-    b >>= 1;
-  }
-
-  do {
-    if ((a & 1) == 0) {
-      a >>= 1;
-    } else if ((b & 1) == 0) {
-      b >>= 1;
-    } else if (a >= b) {
-      a = (a - b) >> 1;
-    } else {
-      b = (b - a) >> 1;
-    }
-  } while (a > 0);
-
-  return b * k;
-}
-
-/*
- * gcd of two 64bit unsigned positive numbers
- */
-static inline uint64_t gcd64(uint64_t a, uint64_t b) {
-  assert(a > 0 && b > 0);
-
-  uint64_t k = 1;
-  uint64_t x = a | b;
   while ((x & 1) == 0) {
     k <<= 1;
     x >>= 1;
@@ -113,6 +84,25 @@ static void division_by_zero(void) {
   fprintf(stderr, "\nRationals: division by zero\n");
   abort();
 }
+
+#ifndef NDEBUG
+static void ensure_not_infinity_op(const rat_t r1, const rat_t r2) {
+  if (rat_is_infinity(r1) || rat_is_ninfinity(r1) || rat_is_infinity(r2) || rat_is_ninfinity(r2)) {
+    fprintf(stderr, "\nRationals: operation on infinity\n");
+    abort();
+  }
+}
+
+static void ensure_not_infinity(const rat_t r1) {
+  if (rat_is_infinity(r1) || rat_is_ninfinity(r1)) {
+    fprintf(stderr, "\nRationals: operation on infinity\n");
+    abort();
+  }
+}
+#else
+static void ensure_not_infinity_op(const rat_t r1, const rat_t r2) {}
+static void ensure_not_infinity(const rat_t r1) {}
+#endif
 
 /*
  * Initialize everything including the string lock
@@ -457,6 +447,17 @@ void rat_set32(rat_t r, int32_t a) {
   }
 }
 
+void rat_set_infinity(rat_t r) {
+  rat_clear(r);
+  r->s.num = RAT_INF_NUM;
+  r->s.den = RAT_INF_DEN;
+}
+void rat_set_ninfinity(rat_t r) {
+  rat_clear(r);
+  r->s.num = RAT_NINF_NUM;
+  r->s.den = RAT_INF_DEN;
+}
+
 /*
  * Convert r to a gmp number.
  * r->num and r->den must have no common factor
@@ -594,6 +595,15 @@ void rat_set_mpq_prenormalize(rat_t r, const mpq_t q) {
 void rat_set_double(rat_t r, double d) {
   mpq_ptr qt;
 
+  if (d >= 1e150) {
+    rat_set_infinity(r);
+    return;
+  }
+  if (d <= -1e150) {
+    rat_set_ninfinity(r);
+    return;
+  }
+
   rat_prepare(r);
   qt = rat_get_mpq(r);
   mpq_set_d(qt, d);
@@ -661,73 +671,6 @@ void rat_set_abs(rat_t r1, const rat_t r2) {
     } else {
       r1->s.num = r2->s.num;
     }
-  }
-}
-
-/*
- * Copy the numerator of r2 into r1
- * - r1 must be initialized
- * - r2 and r1 must be different objects
- */
-void rat_set_num(rat_t r1, const rat_t r2) {
-  mpq_ptr q1, q2;
-  long num;
-
-  if (rat_is_gmp(r2)) {
-    q2 = rat_get_mpq(r2);
-    if (mpz_fits_slong_p(mpq_numref(q2))) {
-      num = mpz_get_si(mpq_numref(q2));
-      if (MIN_NUMERATOR <= num && num <= MAX_NUMERATOR) {
-        if (rat_is_gmp(r1)) {
-          release_mpq(r1);
-        }
-        set_rat32(r1, num, 1);
-        return;
-      }
-    }
-    rat_prepare(r1);
-    q1 = rat_get_mpq(r1);
-    mpq_set_z(q1, mpq_numref(q2));
-  } else {
-    if (rat_is_gmp(r1)) {
-      release_mpq(r1);
-    }
-    set_rat32(r1, rat_get_num(r2), 1);
-  }
-}
-
-// /*
-//  * Copy the denominator of r2 into r1
-//  * - r1 must be initialized
-//  * - r1 and r2 must be different objects
-//  */
-void rat_set_den(rat_t r1, const rat_t r2) {
-  mpq_ptr q1, q2;
-  unsigned long den;
-
-  if (rat_is_gmp(r2)) {
-    q2 = rat_get_mpq(r2);
-    if (mpz_fits_ulong_p(mpq_denref(q2))) {
-      den = mpz_get_ui(mpq_denref(q2));
-      if (den <= MAX_DENOMINATOR) {
-        if (rat_is_gmp(r1)) {
-          release_mpq(r1);
-        }
-        r1->s.num = den;
-        r1->s.den = RAT_ONE_DEN;
-        return;
-      }
-    }
-    rat_prepare(r1);
-    q1 = rat_get_mpq(r1);
-    mpq_set_z(q1, mpq_denref(q2));
-
-  } else {
-    if (rat_is_gmp(r1)) {
-      release_mpq(r1);
-    }
-    r1->s.num = rat_get_den(r2);
-    r1->s.den = RAT_ONE_DEN;
   }
 }
 
@@ -1090,6 +1033,7 @@ void rat_inv(rat_t r1, const rat_t r2) {
  * Add r2 to r1
  */
 void rat_add_self(rat_t r1, const rat_t r2) {
+  ensure_not_infinity_op(r1, r2);
   uint64_t den;
   int64_t num;
   mpq_ptr q1, q2;
@@ -1122,6 +1066,7 @@ void rat_add_self(rat_t r1, const rat_t r2) {
  * Subtract r2 from r1
  */
 void rat_sub_self(rat_t r1, const rat_t r2) {
+  ensure_not_infinity_op(r1, r2);
   uint64_t den;
   int64_t num;
   mpq_ptr q1, q2;
@@ -1166,6 +1111,7 @@ void rat_neg_self(rat_t r) {
  * Invert r
  */
 void rat_inv_self(rat_t r) {
+  ensure_not_infinity(r);
   uint32_t abs_num;
 
   if (rat_is_gmp(r)) {
@@ -1182,32 +1128,8 @@ void rat_inv_self(rat_t r) {
   }
 }
 
-/*
- * Invert r mod m
- */
-void rat_inv_mod(rat_t r, const rat_t mod) {
-  assert(rat_is_integer(r) && rat_is_integer(mod) && rat_is_pos(mod));
-
-  rat_s tmp, *mm;
-  if (rat_is_rat32(mod)) {
-    tmp = *mod;
-    mm = &tmp;
-    rat_denormalize(mm);
-  } else {
-    mm = (rat_ptr)mod;
-  }
-
-  rat_denormalize(r);
-  assert(rat_is_gmp(r) && rat_is_gmp(mm));
-  mpz_ptr z = rat_get_mpq_num(r);
-  mpz_ptr m = rat_get_mpq_num(mm);
-  mpz_invert(z, z, m);
-  rat_normalize(r);
-
-  if (mm != mod) rat_clear(mm);
-}
-
 void rat_add_si(rat_t r1, const int64_t num, const uint64_t den) {
+  ensure_not_infinity(r1);
   if (rat_is_gmp(r1)) {
     mpq_ptr q1 = rat_get_mpq(r1);
     mpq_add_si(q1, num, den);
@@ -1220,6 +1142,7 @@ void rat_add_si(rat_t r1, const int64_t num, const uint64_t den) {
   }
 }
 void rat_sub_si(rat_t r1, const int64_t num, const uint64_t den) {
+  ensure_not_infinity(r1);
   if (rat_is_gmp(r1)) {
     mpq_ptr q1 = rat_get_mpq(r1);
     mpq_sub_si(q1, num, den);
@@ -1232,6 +1155,7 @@ void rat_sub_si(rat_t r1, const int64_t num, const uint64_t den) {
   }
 }
 void rat_mul_si(rat_t r1, const int64_t num, const uint64_t den) {
+  ensure_not_infinity(r1);
   if (rat_is_gmp(r1)) {
     mpq_ptr q1 = rat_get_mpq(r1);
     mpq_mul_si(q1, num, den);
@@ -1244,6 +1168,7 @@ void rat_mul_si(rat_t r1, const int64_t num, const uint64_t den) {
   }
 }
 void rat_div_si(rat_t r1, const int64_t num, const uint64_t den) {
+  ensure_not_infinity(r1);
   if (rat_is_gmp(r1)) {
     mpq_ptr q1 = rat_get_mpq(r1);
     mpq_div_si(q1, num, den);
@@ -1257,6 +1182,7 @@ void rat_div_si(rat_t r1, const int64_t num, const uint64_t den) {
 }
 
 extern void rat_add_mpq(rat_t r1, const mpq_t q) {
+  ensure_not_infinity(r1);
   if (rat_is_gmp(r1)) {
     mpq_ptr q1 = rat_get_mpq(r1);
     mpq_add(q1, q1, q);
@@ -1269,6 +1195,7 @@ extern void rat_add_mpq(rat_t r1, const mpq_t q) {
   }
 }
 extern void rat_sub_mpq(rat_t r1, const mpq_t q) {
+  ensure_not_infinity(r1);
   if (rat_is_gmp(r1)) {
     mpq_ptr q1 = rat_get_mpq(r1);
     mpq_sub(q1, q1, q);
@@ -1281,6 +1208,7 @@ extern void rat_sub_mpq(rat_t r1, const mpq_t q) {
   }
 }
 extern void rat_mul_mpq(rat_t r1, const mpq_t q) {
+  ensure_not_infinity(r1);
   if (rat_is_gmp(r1)) {
     mpq_ptr q1 = rat_get_mpq(r1);
     mpq_mul(q1, q1, q);
@@ -1293,6 +1221,7 @@ extern void rat_mul_mpq(rat_t r1, const mpq_t q) {
   }
 }
 extern void rat_div_mpq(rat_t r1, const mpq_t q) {
+  ensure_not_infinity(r1);
   if (rat_is_gmp(r1)) {
     mpq_ptr q1 = rat_get_mpq(r1);
     mpq_div(q1, q1, q);
@@ -1309,6 +1238,7 @@ extern void rat_div_mpq(rat_t r1, const mpq_t q) {
  * Multiply r1 by r2
  */
 void rat_mul_self(rat_t r1, const rat_t r2) {
+  ensure_not_infinity_op(r1, r2);
   uint64_t den;
   int64_t num;
   mpq_ptr q1, q2;
@@ -1345,6 +1275,7 @@ void rat_mul_self(rat_t r1, const rat_t r2) {
  * Divide r1 by r2
  */
 void rat_div_self(rat_t r1, const rat_t r2) {
+  ensure_not_infinity_op(r1, r2);
   uint64_t den;
   int64_t num;
   mpq_ptr q1, q2;
@@ -1377,92 +1308,6 @@ void rat_div_self(rat_t r1, const rat_t r2) {
   }
 }
 
-/*
- * Add r2 * r3 to  r1
- */
-void rat_addmul(rat_t r1, const rat_t r2, const rat_t r3) {
-  int64_t num;
-  rat_t tmp;
-
-  if (r1->s.den == RAT_ONE_DEN && r2->s.den == RAT_ONE_DEN && r3->s.den == RAT_ONE_DEN) {
-    assert(rat_is_rat32(r1) && rat_is_rat32(r2) && rat_is_rat32(r3));
-
-    num = rat_get_num(r1) + rat_get_num(r2) * ((int64_t)rat_get_num(r3));
-    if (MIN_NUMERATOR <= num && num <= MAX_NUMERATOR) {
-      r1->s.num = (int32_t)num;
-    } else {
-      set_to_gmp64(r1, num);
-    }
-    return;
-  }
-
-  rat_init(tmp);
-  rat_set(tmp, r2);
-  rat_mul_self(tmp, r3);
-  rat_add_self(r1, tmp);
-  rat_clear(tmp);
-}
-
-/*
- * Subtract r2 * r3 from r1
- */
-void rat_submul(rat_t r1, const rat_t r2, const rat_t r3) {
-  int64_t num;
-  rat_t tmp;
-
-  if (r1->s.den == RAT_ONE_DEN && r2->s.den == RAT_ONE_DEN && r3->s.den == RAT_ONE_DEN) {
-    assert(rat_is_rat32(r1) && rat_is_rat32(r2) && rat_is_rat32(r3));
-
-    num = rat_get_num(r1) - rat_get_num(r2) * ((int64_t)rat_get_num(r3));
-    if (MIN_NUMERATOR <= num && num <= MAX_NUMERATOR) {
-      r1->s.num = (int32_t)num;
-    } else {
-      set_to_gmp64(r1, num);
-    }
-    return;
-  }
-
-  rat_init(tmp);
-  rat_set(tmp, r2);
-  rat_mul_self(tmp, r3);
-  rat_sub_self(r1, tmp);
-  rat_clear(tmp);
-}
-
-/*
- * Increment: add one to r1
- */
-void rat_add_one(rat_t r1) {
-  mpq_ptr q;
-
-  if (rat_is_gmp(r1)) {
-    q = rat_get_mpq(r1);
-    mpz_add(mpq_numref(q), mpq_numref(q), mpq_denref(q));
-  } else {
-    r1->s.num += rat_get_den(r1);
-    if (r1->s.num > MAX_NUMERATOR) {
-      convert_to_gmp(r1);
-    }
-  }
-}
-
-/*
- * Decrement: subtract one from r1
- */
-void rat_sub_one(rat_t r1) {
-  mpq_ptr q;
-
-  if (rat_is_gmp(r1)) {
-    q = rat_get_mpq(r1);
-    mpz_sub(mpq_numref(q), mpq_numref(q), mpq_denref(q));
-  } else {
-    r1->s.num -= rat_get_den(r1);
-    if (r1->s.num < MIN_NUMERATOR) {
-      convert_to_gmp(r1);
-    }
-  }
-}
-
 /***********************
  *  CEILING AND FLOOR  *
  **********************/
@@ -1489,7 +1334,7 @@ void rat_ceil(rat_t r1, const rat_t r2) {
 void rat_floor_self(rat_t r) {
   int32_t n;
 
-  if (rat_is_integer(r)) return;
+  if (rat_is_integer(r) || !rat_is_finite(r)) return;
 
   if (rat_is_gmp(r)) {
     mpq_ptr q = rat_get_mpq(r);
@@ -1506,7 +1351,7 @@ void rat_floor_self(rat_t r) {
 void rat_ceil_self(rat_t r) {
   int32_t n;
 
-  if (rat_is_integer(r)) return;
+  if (rat_is_integer(r) || !rat_is_finite(r)) return;
 
   if (rat_is_gmp(r)) {
     mpq_ptr q = rat_get_mpq(r);
@@ -1519,48 +1364,6 @@ void rat_ceil_self(rat_t r) {
   }
 }
 
-/*******************
- *  EXPONENTATION  *
- ******************/
-
-/*
- * Store r1 * (r2 ^ n) into r1
- */
-void rat_mulexp(rat_t r1, const rat_t r2, uint32_t n) {
-  rat_t aux;
-
-  if (n <= 3) {
-    // small exponent:
-    switch (n) {
-      case 3:
-        rat_mul_self(r1, r2);
-      case 2:
-        rat_mul_self(r1, r2);
-      case 1:
-        rat_mul_self(r1, r2);
-      case 0:
-        break;  // do nothing
-    }
-
-  } else {
-    rat_init(aux);
-    rat_set(aux, r2);
-
-    // compute r1 * aux^n
-    for (;;) {
-      assert(n > 0);
-      if ((n & 1) != 0) {
-        rat_mul_self(r1, aux);
-      }
-      n >>= 1;
-      if (n == 0) break;
-      rat_mul_self(aux, aux);  // this should work
-    }
-
-    rat_clear(aux);
-  }
-}
-
 /*****************
  *  LCM and GCD  *
  ****************/
@@ -1569,415 +1372,6 @@ void rat_mulexp(rat_t r1, const rat_t r2, uint32_t n) {
  * Get the absolute value of x (converted to uint32_t)
  */
 static inline uint32_t abs32(int32_t x) { return (x >= 0) ? x : -x; }
-
-/*
- * Store lcm(r1, r2) into r1
- * - r1 and r2 must be integer
- * - the result is always positive
- */
-void rat_lcm(rat_t r1, const rat_t r2) {
-  uint32_t a, b;
-  uint64_t d;
-  mpq_ptr q1, q2;
-
-  if (rat_is_rat32(r2)) {
-    if (rat_is_rat32(r1)) {
-      // both r1 and r2 are 32bit integers
-      a = abs32(r1->s.num);
-      b = abs32(r2->s.num);
-      d = ((uint64_t)a) * ((uint64_t)(b / gcd32(a, b)));
-      if (d <= MAX_NUMERATOR) {
-        set_rat32(r1, d, 1);
-      } else {
-        set_to_gmp64(r1, d);
-      }
-    } else {
-      // r2 is 32bits, r1 is gmp
-      b = abs32(r2->s.num);
-      q1 = rat_get_mpq(r1);
-      mpz_lcm_ui(mpq_numref(q1), mpq_numref(q1), b);
-    }
-  } else {
-    // r2 is a gmp rational
-    if (rat_is_rat32(r1)) convert_to_gmp(r1);
-    q1 = rat_get_mpq(r1);
-    q2 = rat_get_mpq(r2);
-    mpz_lcm(mpq_numref(q1), mpq_numref(q1), mpq_numref(q2));
-  }
-
-  assert(rat_is_pos(r1));
-}
-
-/*
- * Store gcd(r1, r2) into r1
- * - r1 and r2 must be integer and non-zero
- * - the result is positive
- */
-void rat_gcd(rat_t r1, const rat_t r2) {
-  uint32_t a, b, d;
-  mpq_ptr q1, q2;
-
-  if (rat_is_rat32(r2)) {
-    if (rat_is_rat32(r1)) {
-      // r1 and r2 are small integers
-      a = abs32(r1->s.num);
-      b = abs32(r2->s.num);
-      d = gcd32(a, b);
-    } else {
-      // r1 is gmp, r2 is a small integer
-      b = abs32(r2->s.num);
-      q1 = rat_get_mpq(r1);
-      d = mpz_gcd_ui(NULL, mpq_numref(q1), b);
-      release_mpq(r1);
-    }
-    assert(d <= MAX_NUMERATOR);
-    set_rat32(r1, d, 1);
-  } else {
-    if (rat_is_rat32(r1)) {
-      // r1 is a small integer, r2 is a gmp number
-      a = abs32(r1->s.num);
-      q2 = rat_get_mpq(r2);
-      d = mpz_gcd_ui(NULL, mpq_numref(q2), a);
-      assert(d <= MAX_NUMERATOR);
-      set_rat32(r1, d, 1);
-    } else {
-      // both are gmp numbers
-      q1 = rat_get_mpq(r1);
-      q2 = rat_get_mpq(r2);
-      mpz_gcd(mpq_numref(q1), mpq_numref(q1), mpq_numref(q2));
-    }
-  }
-}
-
-/************************
- *  EUCLIDEAN DIVISION  *
- ***********************/
-
-/*
- * Quotient/remainder in Euclidean division
- * - r1 and r2 must be integer
- * - r2 must be positive
- */
-void rat_integer_div(rat_t r1, const rat_t r2) {
-  int32_t n;
-  mpq_ptr q1, q2;
-
-  if (rat_is_rat32(r2)) {
-    assert(r2->s.den == RAT_ONE_DEN && r2->s.num > 0);
-    if (rat_is_rat32(r1)) {
-      // both r1 and r2 are small integers
-      n = r1->s.num % r2->s.num;  // remainder: n has the same sign as r1 (or n == 0)
-      r1->s.num /= r2->s.num;     // quotient: same sign as r1, rounded towards 0
-      if (n < 0) {
-        r1->s.num--;
-      }
-    } else {
-      // r1 is gmp, r2 is a small integer
-      q1 = rat_get_mpq(r1);
-      mpz_fdiv_q_ui(mpq_numref(q1), mpq_numref(q1), r2->s.num);
-      assert(mpq_is_integer(q1));
-    }
-  } else {
-    q2 = rat_get_mpq(r2);
-    assert(mpq_is_integer(q2) && mpq_sgn(q2) > 0);
-    if (rat_is_rat32(r1)) {
-      /*
-       * r1 is a small integer, r2 is a gmp rational
-       * since r2 is normalized and positive, we have r2 > abs(r1)
-       * so r1 div r2 = 0 if r1 >= 0 or -1 if r1 < 0
-       */
-      assert(r1->s.den == RAT_ONE_DEN);
-      if (r1->s.num >= 0) {
-        r1->s.num = 0;
-      } else {
-        r1->s.num = -1;
-      }
-    } else {
-      // both r1 and r2 are gmp rationals
-      q1 = rat_get_mpq(r1);
-      mpz_fdiv_q(mpq_numref(q1), mpq_numref(q1), mpq_numref(q2));
-      assert(mpq_is_integer(q1));
-    }
-  }
-}
-
-/*
- * Assign the remainder of r1 divided by r2 to r1
- * - both r1 and r2 must be integer
- * - r2 must be positive
- */
-void rat_integer_rem(rat_t r1, const rat_t r2) {
-  int32_t n;
-  mpq_ptr q1, q2;
-
-  if (rat_is_rat32(r2)) {
-    assert(r2->s.den == RAT_ONE_DEN && r2->s.num > 0);
-    if (rat_is_rat32(r1)) {
-      /*
-       * both r1 and r2 are small integers
-       * Note: the result of (r1->num % r2->num) has the same sign as r1->num
-       */
-      n = r1->s.num % r2->s.num;
-      if (n < 0) {
-        n += r2->s.num;
-      }
-      assert(0 <= n && n < r2->s.num);
-      r1->s.num = n;
-    } else {
-      // r1 is gmp, r2 is a small integer
-      q1 = rat_get_mpq(r1);
-      n = mpz_fdiv_ui(mpq_numref(q1), r2->s.num);
-      assert(0 <= n && n <= MAX_NUMERATOR);
-      release_mpq(r1);
-      set_rat32(r1, n, 1);
-    }
-  } else {
-    q2 = rat_get_mpq(r2);
-
-    assert(mpq_is_integer(q2) && mpq_sgn(q2) > 0);
-    if (rat_is_rat32(r1)) {
-      /*
-       * r1 is a small integer, r2 is a gmp rational
-       * since r2 is normalized and positive, we have r2 > abs(r1)
-       * so r1 mod r2 = r1 if r1 >= 0
-       * or r1 mod r2 = (r2 + r1) if r1 < 0
-       */
-      assert(r1->s.den == RAT_ONE_DEN);
-      if (r1->s.num < 0) {
-        mpq_ptr q = new_mpq();
-        mpq_set_si(q, r1->s.num, 1UL);
-        mpz_add(mpq_numref(q), mpq_numref(q), mpq_numref(q2));
-        rat_set_gmp(r1, q);
-        assert(mpq_is_integer(q) && mpq_sgn(q) > 0);
-      }
-
-    } else {
-      // both r1 and r2 are gmp rationals
-      q1 = rat_get_mpq(r1);
-      mpz_fdiv_r(mpq_numref(q1), mpq_numref(q1), mpq_numref(q2));
-      assert(mpq_is_integer(q1));
-    }
-  }
-}
-
-/*
- * Check whether r1 divides r2
- *
- * Both r1 and r2 must be integers and r1 must be non-zero
- */
-bool rat_integer_divides(rat_t r1, const rat_t r2) {
-  uint32_t aux;
-  mpq_ptr q1, q2;
-
-  rat_normalize(r1);
-
-  if (rat_is_gmp(r1)) {
-    if (rat_is_gmp(r2)) {
-      q1 = rat_get_mpq(r1);
-      q2 = rat_get_mpq(r2);
-      return mpz_divisible_p(mpq_numref(q2), mpq_numref(q1));
-    } else {
-      return false;  // abs(r1) > abs(r2) so r1 can't divide r2
-    }
-
-  } else {
-    assert(r1->s.den == RAT_ONE_DEN);
-    aux = abs32(r1->s.num);
-    if (rat_is_gmp(r2)) {
-      q2 = rat_get_mpq(r2);
-      return mpz_divisible_ui_p(mpq_numref(q2), aux);
-    } else {
-      return abs32(r2->s.num) % aux == 0;
-    }
-  }
-}
-
-/*
- * Check whether r2/r1 is an integer
- * - r1 must be non-zero
- */
-bool rat_divides(const rat_t r1, const rat_t r2) {
-  rat_t aux;
-  bool divides;
-
-  if (r1->s.den == RAT_ONE_DEN && (r1->s.num == 1 || r1->s.num == -1)) {
-    assert(rat_is_rat32(r1));
-    // r1 is +1 or -1
-    return true;
-  }
-
-  rat_init(aux);
-  rat_set(aux, r2);
-  rat_div_self(aux, r1);
-  divides = rat_is_integer(aux);
-  rat_clear(aux);
-
-  return divides;
-}
-
-/***********************************
- *  SMT2 version of (divides x y)  *
- **********************************/
-
-/*
- * (divides r1 r2) is (exist (n::int) r2 = n * r1)
- *
- * This is the same as rat_divides(r1, r2) except that the
- * definition allows r1 to be zero. In this case,
- *  (divides 0 r2) is (r2 == 0)
- */
-bool rat_smt2_divides(const rat_t r1, const rat_t r2) {
-  if (rat_is_zero(r1)) {
-    return rat_is_zero(r2);
-  } else {
-    return rat_divides(r1, r2);
-  }
-}
-
-/**********************
- *  GENERALIZED LCM   *
- *********************/
-
-/*
- * This computes the LCM of r1 and r2 for arbitrary rationals:
- * - if r1 is (a1/b1) and r2 is (a2/b2) then the result is
- *    lcm(a1, a2)/gcd(b1, b2).
- * - the result is stored in r1
- */
-void rat_generalized_lcm(rat_t r1, const rat_t r2) {
-  rat_t a1, b1;
-  rat_t a2, b2;
-
-  if (rat_is_integer(r1) && rat_is_integer(r2)) {
-    rat_lcm(r1, r2);
-  } else {
-    rat_init(a1);
-    rat_set_num(a1, r1);
-    rat_init(b1);
-    rat_set_den(b1, r1);
-
-    rat_init(a2);
-    rat_set_num(a2, r2);
-    rat_init(b2);
-    rat_set_den(b2, r2);
-
-    rat_lcm(a1, a2);  // a1 := lcm(a1, a2)
-    rat_gcd(b1, b2);  // b1 := gcd(b1, b2)
-
-    // copy the result in r1
-    rat_set(r1, a1);
-    rat_div_self(r1, b1);
-
-    rat_clear(a1);
-    rat_clear(b1);
-    rat_clear(a2);
-    rat_clear(b2);
-  }
-}
-
-/*
- * This computes the GCD of r1 and r2 for arbitrary non-zero rationals:
- * - if r1 is (a1/b1) and r2 is (a2/b2) then the result is
- *    gcd(a1, a2)/lcm(b1, b2).
- * - the result is stored in r1
- */
-void rat_generalized_gcd(rat_t r1, const rat_t r2) {
-  rat_t a1, b1;
-  rat_t a2, b2;
-
-  if (rat_is_integer(r1) && rat_is_integer(r2)) {
-    rat_lcm(r1, r2);
-  } else {
-    rat_init(a1);
-    rat_set_num(a1, r1);
-    rat_init(b1);
-    rat_set_den(b1, r1);
-
-    rat_init(a2);
-    rat_set_num(a2, r2);
-    rat_init(b2);
-    rat_set_den(b2, r2);
-
-    rat_gcd(a1, a2);  // a1 := gcd(a1, a2)
-    rat_lcm(b1, b2);  // b1 := lcm(b1, b2)
-
-    // copy the result in r1
-    rat_set(r1, a1);
-    rat_div_self(r1, b1);
-
-    rat_clear(a1);
-    rat_clear(b1);
-    rat_clear(a2);
-    rat_clear(b2);
-  }
-}
-
-/**********************
- *  SMT2 DIV AND MOD  *
- *********************/
-
-/*
- * SMT-LIB 2.0 definitions for div and mod:
- * - if y > 0 then div(x, y) is floor(x/y)
- * - if y < 0 then div(x, y) is ceil(x/y)
- * - 0 <= mod(x, y) < y
- * - x = y * div(x, y) + mod(x, y)
- * These operations are defined for any x and non-zero y.
- * The terms x and y are not required to be integers.
- *
- * - rat_smt2_div(q, x, y) stores (div x y) in q
- * - rat_smt2_mod(q, x, y) stores (mod x y) in q
- *
- * For both functions, y must not be zero.
- */
-void rat_smt2_div(rat_t q, const rat_t x, const rat_t y) {
-  assert(rat_is_nonzero(y));
-
-  rat_set(q, x);
-  rat_div_self(q, y);  // q := x/y
-  if (rat_is_pos(y)) {
-    rat_floor_self(q);  // round down
-  } else {
-    rat_ceil_self(q);  // round up
-  }
-}
-
-/*
- * For debugging: check that 0 <= r < abs(y)
- */
-#ifndef NDEBUG
-static bool plausible_mod(const rat_t r, const rat_t y) {
-  rat_t aux;
-  bool ok;
-
-  assert(rat_is_nonzero(y));
-
-  rat_init(aux);
-  if (rat_is_pos(y)) {
-    rat_set(aux, y);
-  } else {
-    rat_set_neg(aux, y);
-  }
-  rat_normalize(aux);
-
-  ok = rat_is_nonneg(r) && rat_lt(r, aux);
-
-  rat_clear(aux);
-
-  return ok;
-}
-#endif
-
-void rat_smt2_mod(rat_t q, const rat_t x, const rat_t y) {
-  assert(rat_is_nonzero(y));
-
-  rat_smt2_div(q, x, y);  // q := (div x y)
-  rat_mul_self(q, y);     // q := y * (div x y)
-  rat_sub_self(q, x);     // q := - x + y * (div x y)
-  rat_neg_self(q);        // q := x - y * (div x y) = (mod x y)
-
-  assert(plausible_mod(q, y));
-}
 
 /*****************
  *  COMPARISONS  *
@@ -1992,6 +1386,20 @@ void rat_smt2_mod(rat_t q, const rat_t x, const rat_t y) {
 int rat_cmp(const rat_t r1, const rat_t r2) {
   int64_t num;
   mpq_ptr q1, q2;
+
+  if (rat_is_infinity(r1)) {
+    return rat_is_infinity(r2) ? 0 : 1;
+  }
+  if (rat_is_ninfinity(r1)) {
+    return rat_is_ninfinity(r2) ? 0 : -1;
+  }
+  // We have already checked for infinity and ninfinity above
+  if (rat_is_infinity(r2)) {
+    return -1;
+  }
+  if (rat_is_ninfinity(r2)) {
+    return 1;
+  }
 
   if (r1->s.den == RAT_ONE_DEN && r2->s.den == RAT_ONE_DEN) {
     assert(rat_is_rat32(r1) && rat_is_rat32(r2));
@@ -2025,6 +1433,13 @@ int rat_cmp_int32(const rat_t r1, int32_t num, uint32_t den) {
   int64_t nn;
   mpq_ptr q1;
 
+  if (rat_is_infinity(r1)) {
+    return 1;
+  }
+  if (rat_is_ninfinity(r1)) {
+    return -1;
+  }
+
   if (rat_is_gmp(r1)) {
     q1 = rat_get_mpq(r1);
     return mpq_cmp_si(q1, num, den);
@@ -2039,6 +1454,13 @@ int rat_cmp_int64(const rat_t r1, int64_t num, uint64_t den) {
   mpq_ptr q1;
   mpq_t q0;
 
+  if (rat_is_infinity(r1)) {
+    return 1;
+  }
+  if (rat_is_ninfinity(r1)) {
+    return -1;
+  }
+
   mpq_init2(q0, 64);
   mpq_set_int64(q0, num, den);
   mpq_canonicalize(q0);
@@ -2052,175 +1474,19 @@ int rat_cmp_int64(const rat_t r1, int64_t num, uint64_t den) {
   return retval;
 }
 
-/*
- * Check whether r1 and r2 are opposite
- */
-bool rat_opposite(const rat_t r1, const rat_t r2) {
-  rat_t aux;
-  bool result;
-
-  if (r1->s.den == RAT_ONE_DEN && r2->s.den == RAT_ONE_DEN) {
-    assert(rat_is_rat32(r1) && rat_is_rat32(r2));
-    return r1->s.num + r2->s.num == 0;
-  }
-
-  rat_init(aux);
-  rat_set(aux, r1);
-  rat_add_self(aux, r2);
-  result = rat_is_zero(aux);
-  rat_clear(aux);
-
-  return result;
-}
-
 /***********************************************
  *  CONVERSIONS FROM RATIONALS TO OTHER TYPES  *
  **********************************************/
 
 /*
- * Convert r to a 32bit signed integer
- * - return false if r is not an integer or does not fit in 32 bits
- */
-bool rat_get32(rat_t r, int32_t* v) {
-  uint32_t d;
-  mpq_ptr q;
-
-  if (r->s.den == RAT_ONE_DEN) {
-    assert(rat_is_rat32(r));
-    *v = r->s.num;
-    return true;
-  } else if (rat_is_gmp(r)) {
-    q = rat_get_mpq(r);
-    if (mpq_fits_int32(q)) {
-      mpq_get_int32(q, v, &d);
-      return d == 1;
-    }
-  }
-  return false;
-}
-
-/*
- * Convert r to a 64bit signed integer v
- * - return false if r is not an integer or does not fit in 64bits
- */
-bool rat_get64(rat_t r, int64_t* v) {
-  uint64_t d;
-  mpq_ptr q;
-
-  if (r->s.den == RAT_ONE_DEN) {
-    assert(rat_is_rat32(r));
-    *v = r->s.num;
-    return true;
-  } else if (rat_is_gmp(r)) {
-    q = rat_get_mpq(r);
-    if (mpq_fits_int64(q)) {
-      mpq_get_int64(q, v, &d);
-      return d == 1;
-    }
-  }
-  return false;
-}
-
-/*
- * Convert r to a pair of 32 bit integers num/den
- * - return false if the numerator or denominator doesn't fit in 32bits
- */
-bool rat_get_int32(rat_t r, int32_t* num, uint32_t* den) {
-  mpq_ptr q;
-
-  if (rat_is_rat32(r)) {
-    *num = rat_get_num(r);
-    *den = rat_get_den(r);
-    return true;
-  } else {
-    q = rat_get_mpq(r);
-    if (mpq_fits_int32(q)) {
-      mpq_get_int32(q, num, den);
-      return true;
-    }
-  }
-  return false;
-}
-
-/*
- * Convert r to a pair of 64bit integers num/den
- * - return false if the numerator or denominator doesn't fit in 64bits
- */
-bool rat_get_int64(rat_t r, int64_t* num, uint64_t* den) {
-  mpq_ptr q;
-
-  if (rat_is_rat32(r)) {
-    *num = rat_get_num(r);
-    *den = rat_get_den(r);
-    return true;
-  } else {
-    q = rat_get_mpq(r);
-    if (mpq_fits_int64(q)) {
-      mpq_get_int64(q, num, den);
-      return true;
-    }
-  }
-  return false;
-}
-
-/*
- * Check whether r can be converted to a 32bit integer,
- * a 64bit integer, or two a pair num/den of 32bit or 64bit integers.
- */
-
-bool rat_is_int32(const rat_t r) {
-  return (rat_is_rat32(r) && r->s.den == RAT_ONE_DEN) || (rat_is_gmp(r) && mpq_is_int32(rat_get_mpq(r)));
-}
-
-bool rat_is_int64(const rat_t r) {
-  return (rat_is_rat32(r) && r->s.den == RAT_ONE_DEN) || (rat_is_gmp(r) && mpq_is_int64(rat_get_mpq(r)));
-}
-
-bool rat_fits_int32(const rat_t r) { return rat_is_rat32(r) || mpq_fits_int32(rat_get_mpq(r)); }
-bool rat_fits_int64(const rat_t r) { return rat_is_rat32(r) || mpq_fits_int64(rat_get_mpq(r)); }
-
-/*
- * Size estimate
- * - r must be an integer
- * - this returns approximately the number of bits to represent r
- */
-uint32_t rat_size(const rat_t r) {
-  size_t n;
-
-  n = 32;
-  if (rat_is_gmp(r)) {
-    n = mpz_size(mpq_numref(rat_get_mpq(r))) * mp_bits_per_limb;
-    if (n > (size_t)UINT32_MAX) {
-      n = UINT32_MAX;
-    }
-  }
-  return (uint32_t)n;
-}
-
-/*
- * Convert r to a GMP integer
- * - return false if r is not an integer
- */
-bool rat_to_mpz(const rat_t r, mpz_t z) {
-  if (r->s.den == RAT_ONE_DEN) {
-    assert(rat_is_rat32(r));
-    mpz_set_si(z, r->s.num);
-    return true;
-  } else if (rat_is_gmp(r)) {
-    mpq_ptr q = rat_get_mpq(r);
-    if (mpq_is_integer(q)) {
-      mpz_set(z, mpq_numref(q));
-      return true;
-    }
-  }
-  return false;
-}
-
-/*
  * Convert r to a GMP rational
  */
 void rat_to_mpq(const rat_t r, mpq_t q) {
-  if (rat_is_gmp(r)) {
+  if (rat_is_infinity(r)) {
+    mpq_set(q, mpq_MaxLpNum);
+  } else if (rat_is_ninfinity(r)) {
+    mpq_set(q, mpq_MinLpNum);
+  } else if (rat_is_gmp(r)) {
     mpq_set(q, rat_get_mpq(r));
   } else {
     mpq_set_int32(q, r->s.num, rat_get_den(r));
@@ -2246,52 +1512,15 @@ double rat_to_d(const rat_t r) {
  *  PRINTING  *
  *************/
 
-/*
- * Print r
- */
-void rat_print(FILE* f, const rat_t r) {
-  if (rat_is_gmp(r)) {
-    mpq_out_str(f, 10, rat_get_mpq(r));
-  } else if (r->s.den != RAT_ONE_DEN) {
-    fprintf(f, "%" PRId32 "/%" PRIu32, r->s.num, rat_get_den(r));
-  } else {
-    fprintf(f, "%" PRId32, r->s.num);
-  }
-}
-
-/*
- * Print r's absolute value
- */
-void rat_print_abs(FILE* f, const rat_t r) {
-  mpq_ptr q;
-  int32_t abs_num;
-
-  if (rat_is_gmp(r)) {
-    q = rat_get_mpq(r);
-    if (mpq_sgn(q) < 0) {
-      mpq_neg(q, q);
-      mpq_out_str(f, 10, q);
-      mpq_neg(q, q);
-    } else {
-      mpq_out_str(f, 10, q);
-    }
-  } else {
-    abs_num = r->s.num;
-    if (abs_num < 0) abs_num = -abs_num;
-
-    if (r->s.den != RAT_ONE_DEN) {
-      fprintf(f, "%" PRId32 "/%" PRIu32, abs_num, rat_get_den(r));
-    } else {
-      fprintf(f, "%" PRId32, abs_num);
-    }
-  }
-}
-
 char* rat_get_str(const rat_t r) {
   char* s;
 
   if (rat_is_gmp(r)) {
     s = mpq_get_str(NULL, 10, rat_get_mpq(r));
+  } else if (rat_is_infinity(r)) {
+    s = mpq_get_str(NULL, 10, mpq_MaxLpNum);
+  } else if (rat_is_ninfinity(r)) {
+    s = mpq_get_str(NULL, 10, mpq_MinLpNum);
   } else if (r->s.den != RAT_ONE_DEN) {
     s = (char*)EGmalloc(32 + 32 + 2);
     sprintf(s, "%" PRId32 "/%" PRIu32, rat_get_num(r), rat_get_den(r));
@@ -2301,54 +1530,6 @@ char* rat_get_str(const rat_t r) {
   }
 
   return s;
-}
-
-/****************
- *  HASH CODES  *
- ***************/
-
-/* largest prime less than 2^32 */
-#define HASH_MODULUS 4294967291UL
-
-/*
- *  we have  HASH_MODULUS > - MIN_NUMERATOR
- *   and HASH_MODULUS > MAX_NUMERATOR
- *
- * if MIN_NUMERATOR <= r->num <= MAX_NUMERATOR then
- * 1) if r->num >= 0 then r_num mod HASH_MODULUS = r_nun
- * 2) if r->num < 0 then r_num mod HASH_MODULUS = r_num + HASH_MODULUS
- *  so  ((uint32_t) r->num) + HASH_MODULUS = (2^32 + r->num) + HASH_MODULUS
- * gives the correct result.
- */
-uint32_t rat_hash_numerator(const rat_t r) {
-  if (rat_is_gmp(r)) {
-    return (uint32_t)mpz_fdiv_ui(mpq_numref(rat_get_mpq(r)), HASH_MODULUS);
-  } else if (r->s.num >= 0) {
-    return (uint32_t)r->s.num;
-  } else {
-    return ((uint32_t)r->s.num) + ((uint32_t)HASH_MODULUS);
-  }
-}
-
-uint32_t rat_hash_denominator(const rat_t r) {
-  if (rat_is_gmp(r)) {
-    return (uint32_t)mpz_fdiv_ui(mpq_denref(rat_get_mpq(r)), HASH_MODULUS);
-  }
-  return rat_get_den(r);
-}
-
-void rat_hash_decompose(const rat_t r, uint32_t* h_num, uint32_t* h_den) {
-  if (rat_is_gmp(r)) {
-    mpq_ptr q = rat_get_mpq(r);
-    *h_num = (uint32_t)mpz_fdiv_ui(mpq_numref(q), HASH_MODULUS);
-    *h_den = (uint32_t)mpz_fdiv_ui(mpq_denref(q), HASH_MODULUS);
-  } else if (r->s.num >= 0) {
-    *h_num = (uint32_t)r->s.num;
-    *h_den = rat_get_den(r);
-  } else {
-    *h_num = ((uint32_t)r->s.num) + ((uint32_t)HASH_MODULUS);
-    *h_den = rat_get_den(r);
-  }
 }
 
 /***********************

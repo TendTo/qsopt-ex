@@ -316,8 +316,10 @@ void EGlpNumStart(void)
 	rat_init(__MaxLpNum_rat__);
 	rat_init(__MinLpNum_rat__);
 	rat_set_one(__oneLpNum_rat__);
-	rat_set_mpq(__MaxLpNum_rat__,__MaxLpNum_mpq__);
-	rat_set_mpq(__MinLpNum_rat__,__MinLpNum_mpq__);
+	rat_set_infinity(__MaxLpNum_rat__);
+	rat_set_ninfinity(__MinLpNum_rat__);
+	// rat_set_mpq(__MaxLpNum_rat__,__MaxLpNum_mpq__);
+	// rat_set_mpq(__MinLpNum_rat__,__MinLpNum_mpq__);
 	__EGlpNum_setup=1;
 }
 

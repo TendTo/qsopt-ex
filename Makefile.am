@@ -30,6 +30,7 @@ MAIN_SOURCE_FILES = \
 	exact/delta.c \
 	exact/delta_rat.c \
 	exact/delta_full.c \
+	exact/delta_full_rat.c \
 	exact/dump.c
 
 # Header files
@@ -66,6 +67,7 @@ PUBLIC_HEADER_FILES = \
 	exact/delta.h \
 	exact/delta_rat.h \
 	exact/delta_full.h \
+	exact/delta_full_rat.h \
 	exact/dump.h
 
 PRIVATE_HEADER_FILES = \
