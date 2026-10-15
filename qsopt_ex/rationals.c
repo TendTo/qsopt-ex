@@ -108,7 +108,7 @@ static void ensure_not_infinity(const rat_t r1) {}
  * Initialize everything including the string lock
  * if we're in thread-safe mode.
  */
-void init_rationals(void) {
+void qsx_init_rationals(void) {
   init_mpq_aux();
   init_mpqstore(&mpq_store);
   string_buffer = NULL;
@@ -118,7 +118,7 @@ void init_rationals(void) {
 /*
  * Cleanup: free memory
  */
-void cleanup_rationals(void) {
+void qsx_cleanup_rationals(void) {
   cleanup_mpq_aux();
   delete_mpqstore(&mpq_store);
   EGmalloc(string_buffer);

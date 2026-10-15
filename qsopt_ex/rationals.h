@@ -71,12 +71,12 @@ typedef rat_s* rat_ptr;
  * Initialization: allocate and initialize
  * global variables.
  */
-extern void init_rationals(void);
+extern void qsx_init_rationals(void);
 
 /*
  * Cleanup: free memory
  */
-extern void cleanup_rationals(void);
+extern void qsx_cleanup_rationals(void);
 
 /*
  * Set r to 0/1, Must be called before any operation on r.

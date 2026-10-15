@@ -279,7 +279,7 @@ void EGlpNumStart(void)
 		mp_set_memory_functions(__EGgmp_malloc, __EGgmp_realloc, __EGgmp_free);
 	}
 	mpf_set_default_prec (EGLPNUM_PRECISION);
-	init_rationals();
+	qsx_init_rationals();
 
 	mpz_init (__zeroLpNum_mpz__);
 	mpz_init (__oneLpNum_mpz__);
@@ -360,7 +360,7 @@ void EGlpNumClear(void)
 	rat_clear(__MaxLpNum_rat__);
 	rat_clear(__MinLpNum_rat__);
 
-	cleanup_rationals();
+	qsx_cleanup_rationals();
 	if(EG_LPNUM_MEMSLAB)
 	{
 		mp_set_memory_functions(0, 0, 0);
