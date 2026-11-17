@@ -158,10 +158,10 @@ static int check_delta_feas (rat_QSdata const * p_rat,
   for (i = 0; i < lp->nrows; i++)
   {
     col = lp->baz[i];
-    rat_EGlpNumCopyDiff (err1, lp->xbz[i], lp->uz[col]);
-    rat_EGlpNumCopyDiff (err2, lp->lz[col], lp->xbz[i]);
-    if (rat_EGlpNumIsLess (rat_zeroLpNum, err1)
-        && rat_EGlpNumIsNeq (lp->uz[col], rat_INFTY, rat_zeroLpNum))
+    if (rat_EGlpNumIsNeq (lp->uz[col], rat_INFTY, rat_zeroLpNum))
+    {
+      rat_EGlpNumCopyDiff (err1, lp->xbz[i], lp->uz[col]);
+      if (rat_EGlpNumIsLess (rat_zeroLpNum, err1))
     {
       if (rat_EGlpNumIsLess (infeas, err1))
         rat_EGlpNumCopy (infeas, err1);
@@ -169,16 +169,21 @@ static int check_delta_feas (rat_QSdata const * p_rat,
                "This is impossible: lu = %15lg xbz = %15lg" " rat_INFTY = %15lg",
                rat_EGlpNumToLf (lp->uz[col]), rat_EGlpNumToLf (lp->xbz[i]),
                rat_EGlpNumToLf (rat_INFTY));
+        continue;
+      }
     }
-    else if (rat_EGlpNumIsLess (rat_zeroLpNum, err2)
-             && rat_EGlpNumIsNeq (lp->lz[col], rat_NINFTY, rat_zeroLpNum))
+    if (rat_EGlpNumIsNeq (lp->lz[col], rat_NINFTY, rat_zeroLpNum))
     {
+      rat_EGlpNumCopyDiff (err2, lp->lz[col], lp->xbz[i]);
+      if (rat_EGlpNumIsLess (rat_zeroLpNum, err2))
+      {
       if (rat_EGlpNumIsLess (infeas, err2))
         rat_EGlpNumAddTo (infeas, err2);
       WARNINGL (QSE_WLVL, rat_EGlpNumIsLess (rat_INFTY, err2),
                "This is impossible: lz = %15lg xbz = %15lg" " rat_NINFTY = %15lg",
                rat_EGlpNumToLf (lp->lz[col]), rat_EGlpNumToLf (lp->xbz[i]),
                rat_EGlpNumToLf (rat_NINFTY));
+      }
     }
   }
 

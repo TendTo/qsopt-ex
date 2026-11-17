@@ -1230,30 +1230,35 @@ void EGLPNUM_TYPENAME_ILLfct_check_pfeasible (
 	for (i = 0; i < lp->nrows; i++)
 	{
 		col = lp->baz[i];
-		EGLPNUM_TYPENAME_EGlpNumCopyDiff (err1, lp->xbz[i], lp->uz[col]);
-		EGLPNUM_TYPENAME_EGlpNumCopyDiff (err2, lp->lz[col], lp->xbz[i]);
-		if (EGLPNUM_TYPENAME_EGlpNumIsLess (ftol, err1)
-				&& EGLPNUM_TYPENAME_EGlpNumIsNeq (lp->uz[col], EGLPNUM_TYPENAME_INFTY, EGLPNUM_TYPENAME_oneLpNum))
+		if (EGLPNUM_TYPENAME_EGlpNumIsNeq (lp->uz[col], EGLPNUM_TYPENAME_INFTY, EGLPNUM_TYPENAME_oneLpNum))
 		{
-			EGLPNUM_TYPENAME_EGlpNumAddTo (infeas, err1);
-			WARNINGL (QSE_WLVL, EGLPNUM_TYPENAME_EGlpNumIsLess (EGLPNUM_TYPENAME_INFTY, err1),
-							 "This is imposible lu = %15lg xbz = %15lg" " EGLPNUM_TYPENAME_INFTY = %15lg",
-							 EGLPNUM_TYPENAME_EGlpNumToLf (lp->uz[col]), EGLPNUM_TYPENAME_EGlpNumToLf (lp->xbz[i]),
-							 EGLPNUM_TYPENAME_EGlpNumToLf (EGLPNUM_TYPENAME_INFTY));
-			lp->bfeas[i] = 1;
+			EGLPNUM_TYPENAME_EGlpNumCopyDiff (err1, lp->xbz[i], lp->uz[col]);
+			if (EGLPNUM_TYPENAME_EGlpNumIsLess (ftol, err1))
+			{
+				EGLPNUM_TYPENAME_EGlpNumAddTo (infeas, err1);
+				WARNINGL (QSE_WLVL, EGLPNUM_TYPENAME_EGlpNumIsLess (EGLPNUM_TYPENAME_INFTY, err1),
+								"This is imposible lu = %15lg xbz = %15lg" " EGLPNUM_TYPENAME_INFTY = %15lg",
+								EGLPNUM_TYPENAME_EGlpNumToLf (lp->uz[col]), EGLPNUM_TYPENAME_EGlpNumToLf (lp->xbz[i]),
+								EGLPNUM_TYPENAME_EGlpNumToLf (EGLPNUM_TYPENAME_INFTY));
+				lp->bfeas[i] = 1;
+				continue;
+			}
 		}
-		else if (EGLPNUM_TYPENAME_EGlpNumIsLess (ftol, err2)
-						 && EGLPNUM_TYPENAME_EGlpNumIsNeq (lp->lz[col], EGLPNUM_TYPENAME_NINFTY, EGLPNUM_TYPENAME_oneLpNum))
+		if (EGLPNUM_TYPENAME_EGlpNumIsNeq (lp->lz[col], EGLPNUM_TYPENAME_NINFTY, EGLPNUM_TYPENAME_oneLpNum))
 		{
-			EGLPNUM_TYPENAME_EGlpNumAddTo (infeas, err2);
-			WARNINGL (QSE_WLVL, EGLPNUM_TYPENAME_EGlpNumIsLess (EGLPNUM_TYPENAME_INFTY, err2),
-							 "This is imposible lz = %15lg xbz = %15lg" " EGLPNUM_TYPENAME_NINFTY = %15lg",
-							 EGLPNUM_TYPENAME_EGlpNumToLf (lp->lz[col]), EGLPNUM_TYPENAME_EGlpNumToLf (lp->xbz[i]),
-							 EGLPNUM_TYPENAME_EGlpNumToLf (EGLPNUM_TYPENAME_NINFTY));
-			lp->bfeas[i] = -1;
+			EGLPNUM_TYPENAME_EGlpNumCopyDiff (err2, lp->lz[col], lp->xbz[i]);
+			if (EGLPNUM_TYPENAME_EGlpNumIsLess (ftol, err2))
+			{
+				EGLPNUM_TYPENAME_EGlpNumAddTo (infeas, err2);
+				WARNINGL (QSE_WLVL, EGLPNUM_TYPENAME_EGlpNumIsLess (EGLPNUM_TYPENAME_INFTY, err2),
+								"This is imposible lz = %15lg xbz = %15lg" " EGLPNUM_TYPENAME_NINFTY = %15lg",
+								EGLPNUM_TYPENAME_EGlpNumToLf (lp->lz[col]), EGLPNUM_TYPENAME_EGlpNumToLf (lp->xbz[i]),
+								EGLPNUM_TYPENAME_EGlpNumToLf (EGLPNUM_TYPENAME_NINFTY));
+				lp->bfeas[i] = -1;
+				continue;
+			}
 		}
-		else
-			lp->bfeas[i] = 0;
+		lp->bfeas[i] = 0;
 	}
 	if (EGLPNUM_TYPENAME_EGlpNumIsNeqqZero (infeas))
 	{
