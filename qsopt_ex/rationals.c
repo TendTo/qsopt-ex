@@ -36,6 +36,7 @@
 #include "eg_lpnum.mpq.h"
 #include "eg_mem.h"
 #include "logging-private.h"
+#include "lpdefs_rat.h"
 #include "mpq_aux.h"
 #include "mpq_stores.h"
 
@@ -1238,11 +1239,16 @@ extern void rat_div_mpq(rat_t r1, const mpq_t q) {
  * Multiply r1 by r2
  */
 void rat_mul_self(rat_t r1, const rat_t r2) {
-  ensure_not_infinity_op(r1, r2);
   uint64_t den;
   int64_t num;
   mpq_ptr q1, q2;
 
+  if (rat_is_zero(r1) || rat_is_zero(r2)) {  // If one of the numbers is 0, the result is 0
+    rat_set_int32(r1, 0, 1);
+    return;
+  }
+
+  ensure_not_infinity_op(r1, r2);
   if (r1->s.den == RAT_ONE_DEN && r2->s.den == RAT_ONE_DEN) {
     assert(rat_is_rat32(r1) && rat_is_rat32(r2));
     num = r1->s.num * ((int64_t)r2->s.num);
@@ -1387,11 +1393,16 @@ int rat_cmp(const rat_t r1, const rat_t r2) {
   int64_t num;
   mpq_ptr q1, q2;
 
+  // Quick check to cheaply validate equality if two structs are exactly the same
+  if (r1 == r2) return 0;
+  if (rat_is_rat32(r1) && rat_is_rat32(r2) && r1->s.num == r2->s.num && r1->s.den == r2->s.den) return 0;
+
+  // TODO: should we remove rat_INFTY and rat_NINFTY in favor of the special sentinel?
   if (rat_is_infinity(r1)) {
-    return rat_is_infinity(r2) ? 0 : 1;
+    return rat_is_infinity(r2) || rat_cmp(r2, rat_INFTY) >= 0 ? 0 : 1;
   }
   if (rat_is_ninfinity(r1)) {
-    return rat_is_ninfinity(r2) ? 0 : -1;
+    return rat_is_ninfinity(r2) || rat_cmp(r2, rat_NINFTY) <= 0 ? 0 : -1;
   }
   // We have already checked for infinity and ninfinity above
   if (rat_is_infinity(r2)) {
@@ -1472,6 +1483,14 @@ int rat_cmp_int64(const rat_t r1, int64_t num, uint64_t den) {
   }
   mpq_clear(q0);
   return retval;
+}
+
+inline int rat_cmp_mpq(const rat_t r, const mpq_t q) {
+  if (rat_is_gmp(r)) {
+    return mpq_cmp(rat_get_mpq(r), q);
+  } else {
+    return -mpq_cmp_si(q, rat_get_num(r), rat_get_den(r));
+  }
 }
 
 /***********************************************

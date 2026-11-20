@@ -344,6 +344,7 @@ extern int rat_cmp(const rat_t r1, const rat_t r2);
  * - returns 0 if r1 = num/den
  * - returns a positive number if r1 > num/den
  */
+extern int rat_cmp_mpq(const rat_t r, const mpq_t q);
 extern int rat_cmp_int32(const rat_t r1, int32_t num, uint32_t den);
 extern int rat_cmp_int64(const rat_t r1, int64_t num, uint64_t den);
 static inline int rat_cmp_ui(const rat_t r1, uint64_t num, uint64_t den) {
