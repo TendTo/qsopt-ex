@@ -1065,7 +1065,7 @@ int EGLPNUM_TYPENAME_ILLlib_reserverows (
 	}
 
 	A->matsize += extra;
-	A->matfree = A->matsize - (newmatbeg[A->matcols - 1] + newmatcnt[A->matcols - 1]);
+	A->matfree = A->matsize - (A->matcols > 0 ? newmatbeg[A->matcols - 1] + newmatcnt[A->matcols - 1] : 0);
 
 	// We do not want to update the newmatcnt here, we only want to reserve space for the new rows, so we keep the old matcnt values.
 	ILL_IFFREE (A->matbeg, int);
