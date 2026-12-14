@@ -707,7 +707,7 @@ int EGLPNUM_TYPENAME_ILLget_value (
 	char *line,
 	EGLPNUM_TYPE * coef)
 {
-#ifdef mpq_READ_LP_STATE_H
+#if defined(mpq_READ_LP_STATE_H)
 	mpq_t res;
 	int rval = 0;
 
@@ -720,6 +720,18 @@ int EGLPNUM_TYPENAME_ILLget_value (
 	mpq_clear (res);
 	return rval;
 	//return mpq_EGlpNumReadStrXc (*coef, line);
+#elif defined(rat_READ_LP_STATE_H)
+	mpq_t temp_res;
+	int rval = 0;
+
+	mpq_init (temp_res);
+	rval = mpq_EGlpNumReadStrXc (temp_res, line);
+	if (rval == 0)
+		rat_set_ui (*coef, 1UL, 1UL);
+	else
+		rat_set_mpq(*coef, temp_res);
+	mpq_clear (temp_res);
+	return rval;
 #else
 	char field[ILL_namebufsize];
 	int rval = 0, i;

@@ -103,8 +103,12 @@ static inline bool rat_is_gmp(const rat_t r) { return (r->p.gmp & RAT_IS_RATGMP)
 
 static inline bool rat_is_uninitialized(const rat_t r) { return !rat_is_gmp(r) && r->s.den == 0; }
 
-static inline bool rat_is_infinity(const rat_t r) { return rat_is_rat32(r) && r->s.den == RAT_INF_DEN && r->s.num == RAT_INF_NUM; }
-static inline bool rat_is_ninfinity(const rat_t r) { return rat_is_rat32(r) && r->s.den == RAT_INF_DEN && r->s.num == RAT_NINF_NUM; }
+static inline bool rat_is_infinity(const rat_t r) {
+  return rat_is_rat32(r) && r->s.den == RAT_INF_DEN && r->s.num == RAT_INF_NUM;
+}
+static inline bool rat_is_ninfinity(const rat_t r) {
+  return rat_is_rat32(r) && r->s.den == RAT_INF_DEN && r->s.num == RAT_NINF_NUM;
+}
 static inline bool rat_is_finite(const rat_t r) { return !rat_is_infinity(r) && !rat_is_ninfinity(r); }
 
 static inline mpq_ptr rat_get_mpq(const rat_t r) {
@@ -200,22 +204,9 @@ extern void rat_set(rat_t r1, const rat_t r2);
 extern void rat_set_neg(rat_t r1, const rat_t r2);
 extern void rat_set_abs(rat_t r1, const rat_t r2);
 
-static inline void mpf_set_rat(mpf_t rop, const rat_t r) {
-  if (rat_is_rat32(r)) {
-    mpf_set_si(rop, rat_get_num(r));
-    mpf_div_ui(rop, rop, rat_get_den(r));
-  } else {
-    mpf_set_q(rop, rat_get_mpq(r));
-  }
-}
+extern void mpf_set_rat(mpf_t rop, const rat_t r);
 
-static inline void mpq_set_rat(mpq_t rop, const rat_t r) {
-  if (rat_is_rat32(r)) {
-    mpq_set_si(rop, rat_get_num(r), rat_get_den(r));
-  } else {
-    mpq_set(rop, rat_get_mpq(r));
-  }
-}
+extern void mpq_set_rat(mpq_t rop, const rat_t r);
 
 /*
  * Copy r2 into r1: share the gmp index if r2
@@ -284,16 +275,16 @@ extern int rat_set_from_float_string(rat_t r, const char* s);
  *    rat_floor: store largest integer <= r into r
  *    rat_ceil: store smaller integer >= r into r
  */
-extern void rat_add(rat_t r1, const rat_t r2, const rat_t r3);
-extern void rat_sub(rat_t r1, const rat_t r2, const rat_t r3);
-extern void rat_mul(rat_t r1, const rat_t r2, const rat_t r3);
-extern void rat_div(rat_t r1, const rat_t r2, const rat_t r3);
-extern void rat_neg(rat_t r1, const rat_t r2);
-extern void rat_inv(rat_t r1, const rat_t r2);
-extern void rat_add_self(rat_t r1, const rat_t r2);
-extern void rat_sub_self(rat_t r1, const rat_t r2);
-extern void rat_mul_self(rat_t r1, const rat_t r2);
-extern void rat_div_self(rat_t r1, const rat_t r2);
+extern void rat_add(rat_t r1, rat_t r2, rat_t r3);
+extern void rat_sub(rat_t r1, rat_t r2, rat_t r3);
+extern void rat_mul(rat_t r1, rat_t r2, rat_t r3);
+extern void rat_div(rat_t r1, rat_t r2, rat_t r3);
+extern void rat_neg(rat_t r1, rat_t r2);
+extern void rat_inv(rat_t r1, rat_t r2);
+extern void rat_add_self(rat_t r1, rat_t r2);
+extern void rat_sub_self(rat_t r1, rat_t r2);
+extern void rat_mul_self(rat_t r1, rat_t r2);
+extern void rat_div_self(rat_t r1, rat_t r2);
 extern void rat_neg_self(rat_t r);
 extern void rat_inv_self(rat_t r);
 

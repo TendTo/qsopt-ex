@@ -86,24 +86,25 @@ static void division_by_zero(void) {
   abort();
 }
 
-#ifndef NDEBUG
-static void ensure_not_infinity_op(const rat_t r1, const rat_t r2) {
-  if (rat_is_infinity(r1) || rat_is_ninfinity(r1) || rat_is_infinity(r2) || rat_is_ninfinity(r2)) {
-    fprintf(stderr, "\nRationals: operation on infinity\n");
-    abort();
+static void ensure_not_infinity(rat_t r1) {
+  if (rat_is_infinity(r1)) {
+    rat_set(r1, rat_INFTY);
+  } else if (rat_is_ninfinity(r1)) {
+    rat_set(r1, rat_NINFTY);
   }
+  // if (rat_is_infinity(r1) || rat_is_ninfinity(r1)) {
+  //   fprintf(stderr, "\nRationals: operation on infinity\n");
+  //   abort();
+  // }
 }
-
-static void ensure_not_infinity(const rat_t r1) {
-  if (rat_is_infinity(r1) || rat_is_ninfinity(r1)) {
-    fprintf(stderr, "\nRationals: operation on infinity\n");
-    abort();
-  }
+static void ensure_not_infinity_op(rat_t r1, rat_t r2) {
+  ensure_not_infinity(r1);
+  ensure_not_infinity(r2);
+  // if (rat_is_infinity(r1) || rat_is_ninfinity(r1) || rat_is_infinity(r2) || rat_is_ninfinity(r2)) {
+  // fprintf(stderr, "\nRationals: operation on infinity\n");
+  // abort();
+  // }
 }
-#else
-static void ensure_not_infinity_op(const rat_t r1, const rat_t r2) {}
-static void ensure_not_infinity(const rat_t r1) {}
-#endif
 
 /*
  * Initialize everything including the string lock
@@ -122,7 +123,7 @@ void qsx_init_rationals(void) {
 void qsx_cleanup_rationals(void) {
   cleanup_mpq_aux();
   delete_mpqstore(&mpq_store);
-  EGmalloc(string_buffer);
+  EGfree(string_buffer);
 }
 
 /*************************
@@ -577,6 +578,7 @@ void rat_set_mpq_prenormalize(rat_t r, const mpq_t q) {
     num = mpz_get_si(mpq_numref(q));
     den = mpz_get_ui(mpq_denref(q));
     if (MIN_NUMERATOR <= num && num <= MAX_NUMERATOR && den <= MAX_DENOMINATOR) {
+      if (rat_is_gmp(r)) rat_clear(r);
       set_rat32(r, (int32_t)num, (uint32_t)den);
       assert(rat_is_rat32(r));
       return;
@@ -672,6 +674,35 @@ void rat_set_abs(rat_t r1, const rat_t r2) {
     } else {
       r1->s.num = r2->s.num;
     }
+  }
+}
+
+void mpf_set_rat(mpf_t rop, const rat_t r) {
+  if (rat_is_infinity(r)) {
+    assert(rat_is_gmp(rat_INFTY));
+    mpf_set_q(rop, rat_get_mpq(rat_INFTY));
+  } else if (rat_is_ninfinity(r)) {
+    assert(rat_is_gmp(rat_NINFTY));
+    mpf_set_q(rop, rat_get_mpq(rat_NINFTY));
+  } else if (rat_is_rat32(r)) {
+    mpf_set_si(rop, rat_get_num(r));
+    mpf_div_ui(rop, rop, rat_get_den(r));
+  } else {
+    mpf_set_q(rop, rat_get_mpq(r));
+  }
+}
+
+void mpq_set_rat(mpq_t rop, const rat_t r) {
+  if (rat_is_infinity(r)) {
+    assert(rat_is_gmp(rat_INFTY));
+    mpq_set(rop, rat_get_mpq(rat_INFTY));
+  } else if (rat_is_ninfinity(r)) {
+    assert(rat_is_gmp(rat_NINFTY));
+    mpq_set(rop, rat_get_mpq(rat_NINFTY));
+  } else if (rat_is_rat32(r)) {
+    mpq_set_si(rop, rat_get_num(r), rat_get_den(r));
+  } else {
+    mpq_set(rop, rat_get_mpq(r));
   }
 }
 
@@ -972,7 +1003,7 @@ int rat_set_from_float_string(rat_t r, const char* s) { return _o_q_set_from_flo
  *  ARITHMETIC  *
  ***************/
 
-void rat_add(rat_t r1, const rat_t r2, const rat_t r3) {
+void rat_add(rat_t r1, rat_t r2, rat_t r3) {
   if (r1 == r2) {
     rat_add_self(r1, r3);
   } else if (r1 == r3) {
@@ -982,7 +1013,7 @@ void rat_add(rat_t r1, const rat_t r2, const rat_t r3) {
     rat_add_self(r1, r3);
   }
 }
-void rat_sub(rat_t r1, const rat_t r2, const rat_t r3) {
+void rat_sub(rat_t r1, rat_t r2, rat_t r3) {
   if (r1 == r2) {
     rat_sub_self(r1, r3);
   } else if (r1 == r3) {
@@ -993,7 +1024,7 @@ void rat_sub(rat_t r1, const rat_t r2, const rat_t r3) {
     rat_sub_self(r1, r3);
   }
 }
-void rat_mul(rat_t r1, const rat_t r2, const rat_t r3) {
+void rat_mul(rat_t r1, rat_t r2, rat_t r3) {
   if (r1 == r2) {
     rat_mul_self(r1, r3);
   } else if (r1 == r3) {
@@ -1003,7 +1034,7 @@ void rat_mul(rat_t r1, const rat_t r2, const rat_t r3) {
     rat_mul_self(r1, r3);
   }
 }
-void rat_div(rat_t r1, const rat_t r2, const rat_t r3) {
+void rat_div(rat_t r1, rat_t r2, rat_t r3) {
   if (r1 == r2) {
     rat_div_self(r1, r3);
   } else if (r1 == r3) {
@@ -1014,14 +1045,14 @@ void rat_div(rat_t r1, const rat_t r2, const rat_t r3) {
     rat_div_self(r1, r3);
   }
 }
-void rat_neg(rat_t r1, const rat_t r2) {
+void rat_neg(rat_t r1, rat_t r2) {
   if (r1 == r2) {
     rat_neg_self(r1);
   } else {
     rat_set_neg(r1, r2);
   }
 }
-void rat_inv(rat_t r1, const rat_t r2) {
+void rat_inv(rat_t r1, rat_t r2) {
   if (r1 == r2) {
     rat_inv_self(r1);
   } else {
@@ -1033,7 +1064,7 @@ void rat_inv(rat_t r1, const rat_t r2) {
 /*
  * Add r2 to r1
  */
-void rat_add_self(rat_t r1, const rat_t r2) {
+void rat_add_self(rat_t r1, rat_t r2) {
   ensure_not_infinity_op(r1, r2);
   uint64_t den;
   int64_t num;
@@ -1066,7 +1097,7 @@ void rat_add_self(rat_t r1, const rat_t r2) {
 /*
  * Subtract r2 from r1
  */
-void rat_sub_self(rat_t r1, const rat_t r2) {
+void rat_sub_self(rat_t r1, rat_t r2) {
   ensure_not_infinity_op(r1, r2);
   uint64_t den;
   int64_t num;
@@ -1238,7 +1269,7 @@ extern void rat_div_mpq(rat_t r1, const mpq_t q) {
 /*
  * Multiply r1 by r2
  */
-void rat_mul_self(rat_t r1, const rat_t r2) {
+void rat_mul_self(rat_t r1, rat_t r2) {
   uint64_t den;
   int64_t num;
   mpq_ptr q1, q2;
@@ -1280,7 +1311,7 @@ void rat_mul_self(rat_t r1, const rat_t r2) {
 /*
  * Divide r1 by r2
  */
-void rat_div_self(rat_t r1, const rat_t r2) {
+void rat_div_self(rat_t r1, rat_t r2) {
   ensure_not_infinity_op(r1, r2);
   uint64_t den;
   int64_t num;
@@ -1392,46 +1423,36 @@ static inline uint32_t abs32(int32_t x) { return (x >= 0) ? x : -x; }
 int rat_cmp(const rat_t r1, const rat_t r2) {
   int64_t num;
   mpq_ptr q1, q2;
+  const rat_s* const r1_finite = rat_is_finite(r1) ? r1 : rat_is_infinity(r1) ? rat_INFTY : rat_NINFTY;
+  const rat_s* const r2_finite = rat_is_finite(r2) ? r2 : rat_is_infinity(r2) ? rat_INFTY : rat_NINFTY;
 
   // Quick check to cheaply validate equality if two structs are exactly the same
-  if (r1 == r2) return 0;
-  if (rat_is_rat32(r1) && rat_is_rat32(r2) && r1->s.num == r2->s.num && r1->s.den == r2->s.den) return 0;
+  if (r1_finite == r2_finite) return 0;
+  if (rat_is_rat32(r1_finite) && rat_is_rat32(r2_finite) && r1_finite->s.num == r2_finite->s.num &&
+      r1_finite->s.den == r2_finite->s.den)
+    return 0;
 
-  // TODO: should we remove rat_INFTY and rat_NINFTY in favor of the special sentinel?
-  if (rat_is_infinity(r1)) {
-    return rat_is_infinity(r2) || rat_cmp(r2, rat_INFTY) >= 0 ? 0 : 1;
-  }
-  if (rat_is_ninfinity(r1)) {
-    return rat_is_ninfinity(r2) || rat_cmp(r2, rat_NINFTY) <= 0 ? 0 : -1;
-  }
-  // We have already checked for infinity and ninfinity above
-  if (rat_is_infinity(r2)) {
-    return -1;
-  }
-  if (rat_is_ninfinity(r2)) {
-    return 1;
+  if (r1_finite->s.den == RAT_ONE_DEN && r2_finite->s.den == RAT_ONE_DEN) {
+    assert(rat_is_rat32(r1_finite) && rat_is_rat32(r2_finite));
+    return r1_finite->s.num - r2_finite->s.num;
   }
 
-  if (r1->s.den == RAT_ONE_DEN && r2->s.den == RAT_ONE_DEN) {
-    assert(rat_is_rat32(r1) && rat_is_rat32(r2));
-    return r1->s.num - r2->s.num;
-  }
-
-  if (rat_is_gmp(r1)) {
-    if (rat_is_gmp(r2)) {
-      q1 = rat_get_mpq(r1);
-      q2 = rat_get_mpq(r2);
+  if (rat_is_gmp(r1_finite)) {
+    if (rat_is_gmp(r2_finite)) {
+      q1 = rat_get_mpq(r1_finite);
+      q2 = rat_get_mpq(r2_finite);
       return mpq_cmp(q1, q2);
     } else {
-      q1 = rat_get_mpq(r1);
-      return mpq_cmp_si(q1, rat_get_num(r2), rat_get_den(r2));
+      q1 = rat_get_mpq(r1_finite);
+      return mpq_cmp_si(q1, rat_get_num(r2_finite), rat_get_den(r2_finite));
     }
   } else {
-    if (rat_is_gmp(r2)) {
-      q2 = rat_get_mpq(r2);
-      return -mpq_cmp_si(q2, rat_get_num(r1), rat_get_den(r1));
+    if (rat_is_gmp(r2_finite)) {
+      q2 = rat_get_mpq(r2_finite);
+      return -mpq_cmp_si(q2, rat_get_num(r1_finite), rat_get_den(r1_finite));
     } else {
-      num = rat_get_den(r2) * ((int64_t)rat_get_num(r1)) - rat_get_den(r1) * ((int64_t)rat_get_num(r2));
+      num = rat_get_den(r2_finite) * ((int64_t)rat_get_num(r1_finite)) -
+            rat_get_den(r1_finite) * ((int64_t)rat_get_num(r2_finite));
       return (num < 0 ? -1 : (num > 0));
     }
   }
@@ -1443,19 +1464,13 @@ int rat_cmp(const rat_t r1, const rat_t r2) {
 int rat_cmp_int32(const rat_t r1, int32_t num, uint32_t den) {
   int64_t nn;
   mpq_ptr q1;
+  const rat_s* const r1_finite = rat_is_finite(r1) ? r1 : rat_is_infinity(r1) ? rat_INFTY : rat_NINFTY;
 
-  if (rat_is_infinity(r1)) {
-    return 1;
-  }
-  if (rat_is_ninfinity(r1)) {
-    return -1;
-  }
-
-  if (rat_is_gmp(r1)) {
-    q1 = rat_get_mpq(r1);
+  if (rat_is_gmp(r1_finite)) {
+    q1 = rat_get_mpq(r1_finite);
     return mpq_cmp_si(q1, num, den);
   } else {
-    nn = den * ((int64_t)r1->s.num) - rat_get_den(r1) * ((int64_t)num);
+    nn = den * ((int64_t)r1_finite->s.num) - rat_get_den(r1_finite) * ((int64_t)num);
     return (nn < 0 ? -1 : (nn > 0));
   }
 }
@@ -1464,29 +1479,29 @@ int rat_cmp_int64(const rat_t r1, int64_t num, uint64_t den) {
   int retval;
   mpq_ptr q1;
   mpq_t q0;
-
-  if (rat_is_infinity(r1)) {
-    return 1;
-  }
-  if (rat_is_ninfinity(r1)) {
-    return -1;
-  }
+  const rat_s* const r1_finite = rat_is_finite(r1) ? r1 : rat_is_infinity(r1) ? rat_INFTY : rat_NINFTY;
 
   mpq_init2(q0, 64);
   mpq_set_int64(q0, num, den);
   mpq_canonicalize(q0);
-  if (rat_is_gmp(r1)) {
-    q1 = rat_get_mpq(r1);
+  if (rat_is_gmp(r1_finite)) {
+    q1 = rat_get_mpq(r1_finite);
     retval = mpq_cmp(q1, q0);
   } else {
-    retval = -mpq_cmp_si(q0, r1->s.num, rat_get_den(r1));
+    retval = -mpq_cmp_si(q0, r1_finite->s.num, rat_get_den(r1_finite));
   }
   mpq_clear(q0);
   return retval;
 }
 
-inline int rat_cmp_mpq(const rat_t r, const mpq_t q) {
-  if (rat_is_gmp(r)) {
+int rat_cmp_mpq(const rat_t r, const mpq_t q) {
+  if (rat_is_infinity(r)) {
+    assert(rat_is_gmp(rat_INFTY));
+    return mpq_cmp(rat_get_mpq(rat_INFTY), q);
+  } else if (rat_is_ninfinity(r)) {
+    assert(rat_is_gmp(rat_NINFTY));
+    return mpq_cmp(rat_get_mpq(rat_NINFTY), q);
+  } else if (rat_is_gmp(r)) {
     return mpq_cmp(rat_get_mpq(r), q);
   } else {
     return -mpq_cmp_si(q, rat_get_num(r), rat_get_den(r));
@@ -1502,13 +1517,15 @@ inline int rat_cmp_mpq(const rat_t r, const mpq_t q) {
  */
 void rat_to_mpq(const rat_t r, mpq_t q) {
   if (rat_is_infinity(r)) {
-    mpq_set(q, mpq_MaxLpNum);
+    assert(rat_is_gmp(rat_INFTY));
+    mpq_set(q, rat_get_mpq(rat_INFTY));
   } else if (rat_is_ninfinity(r)) {
-    mpq_set(q, mpq_MinLpNum);
+    assert(rat_is_gmp(rat_NINFTY));
+    mpq_set(q, rat_get_mpq(rat_NINFTY));
   } else if (rat_is_gmp(r)) {
     mpq_set(q, rat_get_mpq(r));
   } else {
-    mpq_set_int32(q, r->s.num, rat_get_den(r));
+    mpq_set_int32(q, rat_get_num(r), rat_get_den(r));
   }
 }
 
@@ -1537,9 +1554,11 @@ char* rat_get_str(const rat_t r) {
   if (rat_is_gmp(r)) {
     s = mpq_get_str(NULL, 10, rat_get_mpq(r));
   } else if (rat_is_infinity(r)) {
-    s = mpq_get_str(NULL, 10, mpq_MaxLpNum);
+    assert(rat_is_gmp(rat_INFTY));
+    s = mpq_get_str(NULL, 10, rat_get_mpq(rat_INFTY));
   } else if (rat_is_ninfinity(r)) {
-    s = mpq_get_str(NULL, 10, mpq_MinLpNum);
+    assert(rat_is_gmp(rat_NINFTY));
+    s = mpq_get_str(NULL, 10, rat_get_mpq(rat_NINFTY));
   } else if (r->s.den != RAT_ONE_DEN) {
     s = (char*)EGmalloc(32 + 32 + 2);
     sprintf(s, "%" PRId32 "/%" PRIu32, rat_get_num(r), rat_get_den(r));
