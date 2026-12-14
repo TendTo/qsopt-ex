@@ -255,11 +255,24 @@ header_DATA = \
 
 # Program files
 bin_PROGRAMS = esolver/esolver
-noinst_PROGRAMS = tests/test_qs tests/eg_sloan
+noinst_PROGRAMS = tests/test_qs tests/eg_sloan \
+	tests/test_rat_arith tests/test_rat_inf tests/test_delta_full_rat
 
 tests_test_qs_SOURCES = tests/test_qs.c
 tests_test_qs_CFLAGS = $(AM_CFLAGS) $(GMP_CFLAGS)
 tests_test_qs_LDADD = $(GMP_LIBS) libqsopt_ex.la
+
+tests_test_rat_arith_SOURCES = tests/test_rat_arith.c
+tests_test_rat_arith_CFLAGS = $(AM_CFLAGS) $(GMP_CFLAGS)
+tests_test_rat_arith_LDADD = $(GMP_LIBS) libqsopt_ex.la
+
+tests_test_rat_inf_SOURCES = tests/test_rat_inf.c
+tests_test_rat_inf_CFLAGS = $(AM_CFLAGS) $(GMP_CFLAGS)
+tests_test_rat_inf_LDADD = $(GMP_LIBS) libqsopt_ex.la
+
+tests_test_delta_full_rat_SOURCES = tests/test_delta_full_rat.c
+tests_test_delta_full_rat_CFLAGS = $(AM_CFLAGS) $(GMP_CFLAGS)
+tests_test_delta_full_rat_LDADD = $(GMP_LIBS) libqsopt_ex.la
 
 tests_eg_sloan_SOURCES = tests/eg_sloan.c tests/eg_sloan.h
 tests_eg_sloan_CFLAGS = $(AM_CFLAGS) $(GMP_CFLAGS)
@@ -273,7 +286,7 @@ esolver_esolver_LDADD = $(GMP_LIBS) libqsopt_ex.la
 # Tests
 LOG_DRIVER = env AM_TAP_AWK='$(AWK)' $(SHELL) \
 	$(top_srcdir)/tap-driver.sh
-TESTS = tests/test_qs
+TESTS = tests/test_qs tests/test_rat_arith tests/test_rat_inf tests/test_delta_full_rat
 
 
 # Additional files to be distributed. Always run `make distcheck`
